@@ -3,8 +3,8 @@
 
 #include <string>
 #include "Parcel.hpp"
-#include "ParcelBST.hpp"
-#include "ParcelQueue.hpp"
+#include "Parcelbst.hpp"
+#include "Parcelqueue.hpp"
 #include "ParcelRoute.hpp"
 
 struct ProcessOutcome {
@@ -18,6 +18,7 @@ struct ProcessOutcome {
 
 class IntakeModule {
 public:
+    explicit IntakeModule(const std::string& directory = "Database");
     enum RegisterResult {
         REGISTER_OK,
         REGISTER_INVALID,       
@@ -57,6 +58,9 @@ public:
     void runMenu();
 
 private:
+    std::string databaseDirectory;
+    void loadDatabase();
+    void saveDatabase() const;
     ParcelBST   registry;
     ParcelQueue pending;
     ParcelQueue lanes[PARCEL_ROUTE_COUNT];

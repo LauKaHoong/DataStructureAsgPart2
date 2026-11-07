@@ -3,6 +3,7 @@
 
 #include <iostream>
 #include <string>
+#include <utility>
 
 class ParcelQueue {
 private:
@@ -17,6 +18,11 @@ private:
     int   count;
 
 public:
+    void swap(ParcelQueue& other) {
+        std::swap(head, other.head);
+        std::swap(tail, other.tail);
+        std::swap(count, other.count);
+    }
     ParcelQueue() : head(nullptr), tail(nullptr), count(0) {}
 
     ~ParcelQueue() { clear(); }

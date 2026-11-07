@@ -122,6 +122,10 @@ private:
     }
 
 public:
+    void swap(ParcelBST& other) {
+        std::swap(root, other.root);
+        std::swap(count, other.count);
+    }
     ParcelBST() : root(nullptr), count(0) {}
 
     ~ParcelBST() { clear(); }

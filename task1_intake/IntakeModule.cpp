@@ -6,6 +6,7 @@
 #include "ParcelClassifier.hpp"
 #include "StatusRules.hpp"
 #include "Validator.hpp"
+#include "IntakePersistence.hpp"
 
 using namespace std;
 
@@ -132,6 +133,7 @@ IntakeModule::RegisterResult IntakeModule::registerParcel(const Parcel& input, s
 
     // 4. Join the back of the pending queue
     pending.enqueue(p.parcelId);
+    saveDatabase();
     message = "Parcel " + p.parcelId + " registered and added to the pending queue (position "
               + to_string(pending.size()) + ").";
     return REGISTER_OK;
@@ -207,6 +209,7 @@ bool IntakeModule::updateParcelStatus(const string& parcelId, ParcelStatus newSt
         removeFromAllLanes(parcelId);
         lanes[ROUTE_HOLD].enqueue(parcelId);
     }
+    saveDatabase();
     return true;
 }
 
@@ -248,6 +251,7 @@ bool IntakeModule::updateParcelDetails(const Parcel& updated, string& message) {
     if (!validateParcel(candidate, message)) return false;      // the stored record stays as it was
 
     *stored = candidate;
+    saveDatabase();
     message = "Details of " + candidate.parcelId + " updated.";
     return true;
 }
@@ -275,6 +279,7 @@ bool IntakeModule::removeParcel(const string& parcelId, string& message) {
     removeFromAllLanes(parcelId);
 
     registry.remove(parcelId);
+    saveDatabase();
     message = "Parcel " + parcelId + " removed from the records.";
     return true;
 }
@@ -317,6 +322,7 @@ ProcessOutcome IntakeModule::processNext(const string& now) {
         else if (outcome.route == ROUTE_HOLD)   changeStatus(*p, ON_HOLD, ignored);
 
         lanes[outcome.route].enqueue(id);
+        saveDatabase();
 
         outcome.processed   = true;
         outcome.finalStatus = p->status;
@@ -335,7 +341,10 @@ Parcel* IntakeModule::takeFromLane(ParcelRoute route) {
     string id;
     while (lanes[route].dequeue(id)) {
         Parcel* p = registry.search(id);
-        if (p != nullptr) return p;                             // skip any stale entry
+        if (p != nullptr) {
+            saveDatabase();
+            return p;
+        }
     }
     return nullptr;
 }

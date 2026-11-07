@@ -87,10 +87,12 @@ inline int daysInMonth(int year, int month) {
 }
 
 inline bool isValidDateTime(const std::string& s) {
-    if (s.size() != 16) return false;
+    if (s.size() != 16 && s.size() != 19) return false;
+    if (s.size() == 19 && (s[16] != ':' || !isDigit(s[17]) ||
+        !isDigit(s[18]) || (s[17] - '0') * 10 + s[18] - '0' > 59)) return false;
 
     // Check the shape first: DDDD-DD-DD DD:DD
-    for (std::size_t i = 0; i < s.size(); i++) {
+    for (std::size_t i = 0; i < 16; i++) {
         if (i == 4 || i == 7)       { if (s[i] != '-') return false; }
         else if (i == 10)           { if (s[i] != ' ') return false; }
         else if (i == 13)           { if (s[i] != ':') return false; }
