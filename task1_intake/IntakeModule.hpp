@@ -2,6 +2,9 @@
 #define INTAKE_MODULE_HPP
 
 #include <string>
+
+using namespace std;
+#include <functional>
 #include "Parcel.hpp"
 #include "Parcelbst.hpp"
 #include "Parcelqueue.hpp"
@@ -9,70 +12,84 @@
 
 struct ProcessOutcome {
     bool         processed   = false;      
-    std::string  message;                  
-    std::string  parcelId;
+    string  message;                  
+    string  parcelId;
     ParcelRoute  route       = ROUTE_COLLECTION;
-    std::string  reason;                   
+    string  reason;                   
     ParcelStatus finalStatus = PENDING;    
 };
 
 class IntakeModule {
 public:
-    explicit IntakeModule(const std::string& directory = "Database");
+    explicit IntakeModule(const string& directory = "Database");
+    const string& databasePath() const { return databaseDirectory; }
+    void setServiceGuards(function<bool(const string&)> active,
+                          function<bool(const string&)> referenced) {
+        activeService = active; referencedByService = referenced;
+    }
+    bool commitServiceChange(const string& id, ParcelStatus target,
+        ParcelRoute takeRoute, ParcelRoute putRoute, const string& requests,
+        string& message);
     enum RegisterResult {
         REGISTER_OK,
         REGISTER_INVALID,       
         REGISTER_DUPLICATE      
     };
 
-    RegisterResult registerParcel(const Parcel& input, std::string& message);
+    RegisterResult registerParcel(const Parcel& input, string& message);
 
-    Parcel* findParcel(const std::string& parcelId);
+    Parcel* findParcel(const string& parcelId);
 
     int totalParcels() const { return registry.size(); }
     int pendingCount() const { return pending.size(); }
 
-    bool updateParcelStatus(const std::string& parcelId, ParcelStatus newStatus, std::string& message);
-    bool updateParcelStatus(const std::string& parcelId, ParcelStatus newStatus);
+    bool updateParcelStatus(const string& parcelId, ParcelStatus newStatus, string& message);
+    bool updateParcelStatus(const string& parcelId, ParcelStatus newStatus);
 
-    bool updateParcelDetails(const Parcel& updated, std::string& message);
+    bool updateParcelDetails(const Parcel& updated, string& message);
 
-    bool removeParcel(const std::string& parcelId, std::string& message);
+    bool removeParcel(const string& parcelId, string& message);
 
     int statusCount(ParcelStatus status) const;       
 
-    ProcessOutcome processNext(const std::string& now);
+    ProcessOutcome processNext(const string& now);
     ProcessOutcome processNext();                    
 
     Parcel* takeFromLane(ParcelRoute route);
 
     int  laneCount(ParcelRoute route) const;
-    bool peekLane(ParcelRoute route, std::string& parcelId) const;
+    bool peekLane(ParcelRoute route, string& parcelId) const;
+    bool isInRoute(const string& id) const {
+        for (int i = 0; i < PARCEL_ROUTE_COUNT; ++i) if (lanes[i].contains(id)) return true;
+        return pending.contains(id);
+    }
 
     void displayPending() const;                      
     void displayAllParcels() const;                   
     void displayRouteQueues() const;                  
     void displayByStatus(ParcelStatus status) const;  
-    void showParcel(const std::string& parcelId) const;   
+    void showParcel(const string& parcelId) const;   
 
     void runMenu();
 
 private:
-    std::string databaseDirectory;
+    string databaseDirectory;
     void loadDatabase();
-    void saveDatabase() const;
+    void saveDatabase(const string* requests = nullptr) const;
+    function<bool(const string&)> activeService;
+    function<bool(const string&)> referencedByService;
     ParcelBST   registry;
     ParcelQueue pending;
     ParcelQueue lanes[PARCEL_ROUTE_COUNT];
 
-    bool checkTransition(const Parcel& p, ParcelStatus to, std::string& message) const;
-    bool checkEditable(const Parcel& p, std::string& message) const;
-    bool checkRemovable(const Parcel& p, std::string& message) const;
+    bool checkTransition(const Parcel& p, ParcelStatus to, string& message) const;
+    bool checkEditable(const Parcel& p, string& message) const;
+    bool checkRemovable(const Parcel& p, string& message) const;
 
-    bool changeStatus(Parcel& p, ParcelStatus to, std::string& message);
-    void removeFromAllLanes(const std::string& parcelId);
+    bool changeStatus(Parcel& p, ParcelStatus to, string& message);
+    void removeFromAllLanes(const string& parcelId);
 
-    bool askExistingParcel(std::string& parcelId) const;
+    bool askExistingParcel(string& parcelId) const;
     void registerParcelInteractive();
     void processNextInteractive();
     void updateDetailsInteractive();

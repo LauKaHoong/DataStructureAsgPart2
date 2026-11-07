@@ -2,15 +2,17 @@
 #define PARCEL_QUEUE_HPP
 
 #include <iostream>
+
+using namespace std;
 #include <string>
 #include <utility>
 
 class ParcelQueue {
 private:
     struct Node {
-        std::string parcelId;
+        string parcelId;
         Node*       next;
-        explicit Node(const std::string& id) : parcelId(id), next(nullptr) {}
+        explicit Node(const string& id) : parcelId(id), next(nullptr) {}
     };
 
     Node* head;     // front of the queue (next to leave)
@@ -36,7 +38,7 @@ public:
     int  size()    const { return count; }
 
     // Add a parcel ID at the back. O(1)
-    void enqueue(const std::string& parcelId) {
+    void enqueue(const string& parcelId) {
         Node* node = new Node(parcelId);
         if (tail == nullptr) {          // queue was empty
             head = tail = node;
@@ -49,7 +51,7 @@ public:
 
     // Take the front parcel ID out and give it back in 'out'. O(1)
     // Returns false (and changes nothing) if the queue is empty.
-    bool dequeue(std::string& out) {
+    bool dequeue(string& out) {
         if (head == nullptr) return false;
 
         Node* old = head;
@@ -63,14 +65,14 @@ public:
 
     // Look at the front parcel ID without removing it. O(1)
     // Returns false if the queue is empty.
-    bool peek(std::string& out) const {
+    bool peek(string& out) const {
         if (head == nullptr) return false;
         out = head->parcelId;
         return true;
     }
 
     // Is this ID somewhere in the queue? O(n)
-    bool contains(const std::string& parcelId) const {
+    bool contains(const string& parcelId) const {
         for (Node* cur = head; cur != nullptr; cur = cur->next)
             if (cur->parcelId == parcelId) return true;
         return false;
@@ -79,7 +81,7 @@ public:
     // Remove one ID from ANYWHERE in the queue (front, middle or back). O(n)
     // Needed when a pending parcel is cancelled or reported missing.
     // Returns false if the ID is not in the queue.
-    bool removeId(const std::string& parcelId) {
+    bool removeId(const string& parcelId) {
         Node* prev = nullptr;
         Node* cur  = head;
         while (cur != nullptr && cur->parcelId != parcelId) {
@@ -99,7 +101,7 @@ public:
     }
 
     // Visit every ID from front to back WITHOUT removing anything.
-    // Example:  q.forEach([](const std::string& id) { std::cout << id << "\n"; });
+    // Example:  q.forEach([](const string& id) { cout << id << "\n"; });
     template <typename Func>
     void forEach(Func visit) const {
         for (Node* cur = head; cur != nullptr; cur = cur->next)
@@ -107,15 +109,15 @@ public:
     }
 
     // Quick list of IDs (Part 5 prints full parcel details using forEach instead).
-    void display(const std::string& title) const {
-        std::cout << title << " (" << count << ")\n";
+    void display(const string& title) const {
+        cout << title << " (" << count << ")\n";
         if (head == nullptr) {
-            std::cout << "  (empty)\n";
+            cout << "  (empty)\n";
             return;
         }
         int position = 1;
         for (Node* cur = head; cur != nullptr; cur = cur->next)
-            std::cout << "  " << position++ << ". " << cur->parcelId << "\n";
+            cout << "  " << position++ << ". " << cur->parcelId << "\n";
     }
 
     // Remove everything.

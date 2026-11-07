@@ -2,6 +2,8 @@
 #define PARCEL_CLASSIFIER_HPP
 
 #include <string>
+
+using namespace std;
 #include "DateTimeUtil.hpp"
 #include "Parcel.hpp"
 #include "ParcelRoute.hpp"
@@ -9,9 +11,9 @@
 
 const int UNCLAIMED_LIMIT_DAYS = 7;
 
-inline ParcelRoute classifyParcel(const Parcel& p, const std::string& now, std::string& reason) {
+inline ParcelRoute classifyParcel(const Parcel& p, const string& now, string& reason) {
     // Rule 1: bad data
-    std::string problem;
+    string problem;
     if (!validateParcel(p, problem)) {
         reason = "The record failed its check (" + problem + ") so it is held for investigation.";
         return ROUTE_HOLD;
@@ -20,8 +22,8 @@ inline ParcelRoute classifyParcel(const Parcel& p, const std::string& now, std::
     // Rule 2: waited too long
     long waited = daysBetween(p.arrivalDateTime, now);
     if (waited > UNCLAIMED_LIMIT_DAYS) {
-        reason = "It has waited " + std::to_string(waited) + " days since arrival (limit is "
-                 + std::to_string(UNCLAIMED_LIMIT_DAYS) + "), so it is returned to the sender.";
+        reason = "It has waited " + to_string(waited) + " days since arrival (limit is "
+                 + to_string(UNCLAIMED_LIMIT_DAYS) + "), so it is returned to the sender.";
         return ROUTE_RETURN;
     }
 

@@ -22,6 +22,8 @@
 #define PARCEL_BST_HPP
 
 #include <algorithm>
+
+using namespace std;
 #include <iostream>
 #include <string>
 #include "Parcel.hpp"
@@ -50,7 +52,7 @@ private:
 
     // Remove the node with this ID from the subtree under 'node'.
     // Returns the new top of that subtree. Sets 'removed' to true if it was found.
-    static Node* removeFrom(Node* node, const std::string& id, bool& removed) {
+    static Node* removeFrom(Node* node, const string& id, bool& removed) {
         if (node == nullptr) return nullptr;                 // not found
 
         if (id < node->parcel.parcelId) {
@@ -110,14 +112,14 @@ private:
 
     static int heightOf(const Node* node) {
         if (node == nullptr) return 0;
-        return 1 + std::max(heightOf(node->left), heightOf(node->right));
+        return 1 + max(heightOf(node->left), heightOf(node->right));
     }
 
     // Prints the tree turned on its side: right subtree on top, root on the left.
     static void printSideways(const Node* node, int depth) {
         if (node == nullptr) return;
         printSideways(node->right, depth + 1);
-        std::cout << std::string(depth * 6, ' ') << node->parcel.parcelId << "\n";
+        cout << string(depth * 6, ' ') << node->parcel.parcelId << "\n";
         printSideways(node->left, depth + 1);
     }
 
@@ -161,7 +163,7 @@ public:
     }
 
     // Find a parcel by ID. Returns a pointer to the stored record, or nullptr.
-    Parcel* search(const std::string& id) {
+    Parcel* search(const string& id) {
         Node* current = root;
         while (current != nullptr) {
             if (id < current->parcel.parcelId)       current = current->left;
@@ -171,7 +173,7 @@ public:
         return nullptr;
     }
 
-    const Parcel* search(const std::string& id) const {
+    const Parcel* search(const string& id) const {
         const Node* current = root;
         while (current != nullptr) {
             if (id < current->parcel.parcelId)       current = current->left;
@@ -181,7 +183,7 @@ public:
         return nullptr;
     }
 
-    bool contains(const std::string& id) const {
+    bool contains(const string& id) const {
         return search(id) != nullptr;
     }
 
@@ -196,7 +198,7 @@ public:
     }
 
     // Remove a parcel by ID. Returns false if it isn't there.
-    bool remove(const std::string& id) {
+    bool remove(const string& id) {
         bool removed = false;
         root = removeFrom(root, id, removed);
         if (removed) count--;
@@ -213,7 +215,7 @@ public:
     // Draw the tree sideways (for checking and for report screenshots).
     void displayStructure() const {
         if (root == nullptr) {
-            std::cout << "(empty tree)\n";
+            cout << "(empty tree)\n";
             return;
         }
         printSideways(root, 0);

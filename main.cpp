@@ -3,15 +3,15 @@
 #include "IntakeModule.hpp"
 #include <exception>
 #include "Validator.hpp"
+#include "task2_service/ServiceModule.hpp"
 
-// TODO (Task 2): #include "ServiceModule.hpp"      // declares: void runServiceModule(IntakeModule& intake);
-// TODO (Task 3): #include "ResourceModule.hpp"     // declares: void runResourceModule(IntakeModule& intake);
 
 using namespace std;
 
 int main(int argc, char* argv[]) {
     try {
     IntakeModule intake(argc > 1 ? argv[1] : "Database");
+    ServiceModule services(intake);
     cout << "Loaded " << intake.totalParcels() << " parcels from text files.\n";
 
     while (true) {
@@ -35,17 +35,16 @@ int main(int argc, char* argv[]) {
         } else if (line == "1") {
             intake.runMenu();
         } else if (line == "2") {
-            cout << "Task 2 is not connected yet.\n";
-            // TODO (Task 2): runServiceModule(intake);
+            services.runMenu();
         } else if (line == "3") {
-            cout << "Task 3 is not connected yet.\n";
-            // TODO (Task 3): runResourceModule(intake);
+            // TODO (Task 3): Call the resource module's menu here once its interface is provided.
+            continue;
         } else {
             cout << "Invalid choice. Please enter a number from the menu.\n";
         }
     }
     return 0;
-    } catch (const std::exception& error) {
+    } catch (const exception& error) {
         cerr << "Database error: " << error.what()
              << "\nProgram stopped to prevent further unsaved changes.\n";
         return 1;

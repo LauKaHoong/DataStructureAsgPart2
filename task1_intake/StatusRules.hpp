@@ -3,6 +3,8 @@
 
 #include "Parcel.hpp"
 
+using namespace std;
+
 inline bool isTerminalStatus(ParcelStatus s) {
     return s == COLLECTED || s == RETURNED || s == CANCELLED || s == MISSING;
 }

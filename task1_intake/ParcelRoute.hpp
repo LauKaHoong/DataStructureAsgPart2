@@ -3,6 +3,8 @@
 
 #include <string>
 
+using namespace std;
+
 enum ParcelRoute {
     ROUTE_COLLECTION = 0,
     ROUTE_DELIVERY,
@@ -12,7 +14,7 @@ enum ParcelRoute {
     PARCEL_ROUTE_COUNT
 };
 
-inline std::string routeToString(ParcelRoute r) {
+inline string routeToString(ParcelRoute r) {
     switch (r) {
         case ROUTE_COLLECTION:       return "Collection";
         case ROUTE_DELIVERY:         return "Delivery";

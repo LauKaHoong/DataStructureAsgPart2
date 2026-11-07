@@ -2,6 +2,8 @@
 #define PARCEL_HPP
 
 #include <iostream>
+
+using namespace std;
 #include <string>
 
 enum ParcelStatus {
@@ -28,17 +30,17 @@ enum ParcelType {
 };
 
 struct Parcel {
-    std::string  parcelId;
-    std::string  recipientId;
-    std::string  recipientName;
-    std::string  deliveryCompany;
+    string  parcelId;
+    string  recipientId;
+    string  recipientName;
+    string  deliveryCompany;
     ParcelType   parcelType        = STANDARD_PARCEL;
-    std::string  arrivalDateTime;           
+    string  arrivalDateTime;           
     ParcelStatus status            = RECEIVED;
     bool         deliveryRequested = false;
 };
 
-inline std::string statusToString(ParcelStatus s) {
+inline string statusToString(ParcelStatus s) {
     switch (s) {
         case RECEIVED:             return "Received";
         case PENDING:              return "Pending";
@@ -54,7 +56,7 @@ inline std::string statusToString(ParcelStatus s) {
     }
 }
 
-inline std::string typeToString(ParcelType t) {
+inline string typeToString(ParcelType t) {
     switch (t) {
         case STANDARD_PARCEL:         return "Standard Parcel";
         case LARGE_PARCEL:            return "Large Parcel";
@@ -66,7 +68,7 @@ inline std::string typeToString(ParcelType t) {
 }
 
 inline void printParcel(const Parcel& p) {
-    std::cout << "----------------------------------------\n"
+    cout << "----------------------------------------\n"
               << "Parcel ID        : " << p.parcelId << "\n"
               << "Recipient ID     : " << p.recipientId << "\n"
               << "Recipient Name   : " << p.recipientName << "\n"
