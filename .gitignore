@@ -1,0 +1,19 @@
+# Word documents (assignment brief, reports) and Word's temporary lock files
+*.docx
+~$*
+
+# Build output
+*.exe
+*.o
+*.obj
+*.pdb
+*.ilk
+a.out
+
+# Editor and OS files
+.vscode/
+.vs/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
