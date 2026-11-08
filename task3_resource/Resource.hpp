@@ -23,13 +23,13 @@ enum ResourceStatus {
     RESOURCE_STATUS_COUNT
 };
 
-// One piece of work: which parcel, which service request (if any), and which route.
+// One piece of work: a Task 2 service request, its parcel and the route it belongs to.
 struct Assignment {
-    std::string parcelId;
     std::string requestId;
+    std::string parcelId;
     ParcelRoute route = ROUTE_COLLECTION;
 
-    bool operator==(const Assignment& other) const { return parcelId == other.parcelId; }
+    bool operator==(const Assignment& other) const { return requestId == other.requestId; }
 };
 
 struct Resource {

@@ -49,6 +49,21 @@ public:
         return true;
     }
 
+    // Look for an item without changing the queue. O(n). Copies the stored item into 'out'.
+    bool find(const T& value, T& out) const {
+        for (int i = 0; i < count; i++) {
+            const T& item = items[(front + i) % CAPACITY];
+            if (item == value) { out = item; return true; }
+        }
+        return false;
+    }
+
+    // Visit every item from front to rear without changing the queue.
+    template <typename F>
+    void forEach(F visit) const {
+        for (int i = 0; i < count; i++) visit(items[(front + i) % CAPACITY]);
+    }
+
     // Remove one item from anywhere. Every other item leaves the front and rejoins at
     // the rear, one full turn, so they keep their order. Returns false if not found.
     bool remove(const T& value) {

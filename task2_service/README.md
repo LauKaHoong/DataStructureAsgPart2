@@ -16,11 +16,13 @@ Run main.exe from the project directory or supply the Database directory as its
 first argument. Main menu option 2 opens Task 2. The program loads automatically
 and saves every successful mutation; closed requests stay searchable.
 
-Task 3 has no source files in the provided project. Task 2 therefore offers an
-explicit staff-confirmed processing mode without resource assignment. Refusing
-confirmation leaves the request Pending. resources.txt is not read or written.
-Required resource-call integration points are inline in processing/cancellation
-code; resource function names there are proposed, not existing implementations.
+Processing is staff-confirmed; refusing confirmation leaves the request Pending.
+Task 3 connects through setResourceHooks (wired in task3_resource/ResourceLink.hpp):
+starting a request asks Task 3 for a resource and leaves the request Pending if none
+is free; completing, cancelling or failing a Processing request frees its resource
+(only completion counts as a handled transaction). Without the hooks, as in
+tests/ServiceModuleTest.cpp, requests start without a resource. Task 3 owns
+resources.txt.
 
 Task 1 changes are limited to service guards, route consistency, database-path
 access, and a coordinated parcel/route/request commit. The same journal recovers
@@ -36,13 +38,13 @@ Special handling completion routes onward without reclassifying the parcel's typ
 
 All callers are assumed to be campus staff operating this console prototype;
 there is no login subsystem. Handover verifies recipient ID. In a deployed system,
-identity authentication and real resource assignment would be additional work.
+identity authentication would be additional work.
 
 Build from the project directory with g++ (or use the updated VS Code task):
 
 ```powershell
 $sources = @(Get-ChildItem task2_service -Filter '*.cpp' | ForEach-Object FullName)
-g++ -std=c++11 -Wall -Wextra -pedantic -Ishared -Itask1_intake main.cpp task1_intake/IntakeModule.cpp @sources -o main.exe
+g++ -std=c++11 -Wall -Wextra -pedantic -Ishared -Itask1_intake -Itask3_resource main.cpp task1_intake/IntakeModule.cpp task3_resource/ResourceModule.cpp @sources -o main.exe
 ```
 
 Tests are in tests/ServiceModuleTest.cpp. Compile with IntakeModule.cpp and all

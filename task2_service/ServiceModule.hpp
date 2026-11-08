@@ -31,8 +31,22 @@ public:
     static void displayRequest(const ServiceRequest& request);
     void runMenu();
 
+    // Task 3 connects here (see task3_resource/ResourceLink.hpp). Without these hooks,
+    // requests start without a resource, as before.
+    // assign: called when a request starts; returning false leaves the request Pending.
+    // release: called after a Processing request is completed (true) or cancelled (false).
+    using AssignHook  = function<bool(const ServiceRequest& request, string& message)>;
+    using ReleaseHook = function<void(const string& requestId, bool completed, string& message)>;
+    void setResourceHooks(AssignHook assign, ReleaseHook release) {
+        assignResource = assign; releaseResource = release;
+    }
+    template<class F> void forEachRequest(F visit) const { records.forEach(visit); }
+    static ParcelRoute serviceRoute(ServiceType type);
+
 private:
     IntakeModule& intake;
+    AssignHook  assignResource;
+    ReleaseHook releaseResource;
     RequestList records;
     RequestPriorityQueue pending;
     void loadRequests();
@@ -45,7 +59,6 @@ private:
                     string& message, const string& now) const;
     bool eligible(const ServiceRequest& request, const Parcel& parcel) const;
     static bool timestamp(const string& input, string& out, string& message);
-    static ParcelRoute serviceRoute(ServiceType type);
     static bool reasonValid(const string& reason);
     void createMenu();
     void viewMenu();

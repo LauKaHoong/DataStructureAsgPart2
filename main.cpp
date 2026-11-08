@@ -2,7 +2,7 @@
 #include <string>
 #include <exception>
 #include "IntakeModule.hpp"
-#include "ResourceModule.hpp"
+#include "ResourceLink.hpp"
 #include "Validator.hpp"
 #include "task2_service/ServiceModule.hpp"
 
@@ -14,6 +14,7 @@ int main(int argc, char* argv[]) {
     IntakeModule intake(argc > 1 ? argv[1] : "Database");
     ServiceModule services(intake);
     ResourceModule resources(intake);   // created here so Task 2 and Task 4 can use the same object
+    connectServiceAndResources(services, resources);    // starting a request now needs a resource
     cout << "Loaded " << intake.totalParcels() << " parcels from text files.\n";
 
     while (true) {
@@ -44,7 +45,8 @@ int main(int argc, char* argv[]) {
         } else if (line == "4") {
             int resourcesLoaded = resources.loadSampleResources();
             if (resourcesLoaded > 0)
-                cout << resourcesLoaded << " sample resources registered. Use Task 3 to see them.\n";
+                cout << resourcesLoaded << " sample resources registered. Use Task 3 to see them.\n"
+                     << "Requests already in progress wait for a resource: assign them with Task 3 option 5.\n";
             else
                 cout << "No sample resources were added (they are already loaded).\n";
         } else {

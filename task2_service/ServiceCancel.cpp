@@ -16,10 +16,15 @@ bool ServiceModule::cancelRequest(const string& id, const string& reason,
     if (!timestamp(now, changed.closedDateTime, message)) return false;
     changed.status = RequestStatus::CANCELLED; changed.outcomeReason = reason;
     if (!validateRequest(changed, message)) return false;
-    if (r->status == RequestStatus::PROCESSING) {
-        // TODO (Task 3): Call releaseResource(requestId, completed=false) here if assigned; do not increment completed transactions. Name is proposed because Task 3 source is absent.
+    const bool wasProcessing = r->status == RequestStatus::PROCESSING;
+    if (!commit(changed, false, p->status, PARCEL_ROUTE_COUNT, serviceRoute(r->serviceType), message)) return false;
+    // Only after the request is saved: Task 3 frees the resource without counting a transaction.
+    if (wasProcessing && releaseResource) {
+        string note;
+        releaseResource(changed.requestId, false, note);
+        message += " " + note;
     }
-    return commit(changed, false, p->status, PARCEL_ROUTE_COUNT, serviceRoute(r->serviceType), message);
+    return true;
 }
 void ServiceModule::cancelMenu() {
     cout << "\n------------------------------------------------------------\n"

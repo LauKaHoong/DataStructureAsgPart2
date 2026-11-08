@@ -12,13 +12,23 @@ bool ServiceModule::startNext(bool staffConfirmed, string& message, const string
     ServiceRequest changed = *next;
     if (!timestamp(now, changed.startedDateTime, message)) return false;
     if (changed.startedDateTime < changed.requestDateTime) { message = "Start time cannot precede request time."; return false; }
-    // TODO (Task 3): Call assignResource(requestId, parcelId, serviceType) here; only proceed on success, otherwise leave Pending. Name is proposed because Task 3 source is absent.
     if (!staffConfirmed) { message = "Processing not confirmed; request remains Pending."; return false; }
+    // Task 3 gives the request a resource first; if none is suitable and free, it stays Pending.
+    string resourceNote;
+    if (assignResource && !assignResource(changed, resourceNote)) {
+        message = resourceNote + " Request remains Pending."; return false;
+    }
     changed.status = RequestStatus::PROCESSING;
     ParcelStatus target = p->status;
     if (changed.serviceType == ServiceType::CAMPUS_DELIVERY || changed.serviceType == ServiceType::RE_DELIVERY)
         target = OUT_FOR_DELIVERY;
-    return commit(changed, false, target, PARCEL_ROUTE_COUNT, PARCEL_ROUTE_COUNT, message);
+    if (!commit(changed, false, target, PARCEL_ROUTE_COUNT, PARCEL_ROUTE_COUNT, message)) {
+        string ignored;
+        if (releaseResource) releaseResource(changed.requestId, false, ignored);   // undo the assignment
+        return false;
+    }
+    if (!resourceNote.empty()) message += " " + resourceNote;
+    return true;
 }
 bool ServiceModule::completeRequest(const string& id, const string& recipientId,
     string& message, const string& now) {
@@ -50,8 +60,14 @@ bool ServiceModule::completeRequest(const string& id, const string& recipientId,
                                         : "Special handling completed; queued for collection";
     }
     if (!validateRequest(changed, message)) return false;
-    // TODO (Task 3): Call releaseResource(requestId, completed=true) here for the assigned resource; coordinate release and transaction count with this commit. Name is proposed because Task 3 source is absent.
-    return commit(changed, false, target, PARCEL_ROUTE_COUNT, put, message);
+    if (!commit(changed, false, target, PARCEL_ROUTE_COUNT, put, message)) return false;
+    // Only after the request is saved: Task 3 frees the resource and counts the transaction.
+    if (releaseResource) {
+        string note;
+        releaseResource(changed.requestId, true, note);
+        message += " " + note;
+    }
+    return true;
 }
 void ServiceModule::processMenu() {
     cout << "\n------------------------------------------------------------\n"

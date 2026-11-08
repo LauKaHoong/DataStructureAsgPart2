@@ -1,16 +1,20 @@
 // ResourceModuleTests.cpp
 // Task 3 - Automatic tests. This is a separate program with its own main().
+// The tests drive the real Task 1 and Task 2 modules, connected to Task 3 the same way
+// main.cpp connects them.
 //
-// Build from the project folder:
+// Build from the project folder (PowerShell):
+//   $t2 = @(Get-ChildItem task2_service -Filter '*.cpp' | ForEach-Object FullName)
 //   g++ -std=c++11 -Wall -Wextra -Ishared -Itask1_intake -Itask3_resource
 //       task3_resource/ResourceModuleTests.cpp task3_resource/ResourceModule.cpp
-//       task1_intake/IntakeModule.cpp -o resource_tests
+//       task1_intake/IntakeModule.cpp @t2 -o resource_tests
 //
 // Each test gets its own empty database under resource_tests_db/, so the tests
 // never read or change the real Database folder.
 
 #include <fstream>
 #include <iostream>
+#include <stdexcept>
 #include <string>
 #ifdef _WIN32
 #include <direct.h>
@@ -20,7 +24,7 @@
 #define MAKE_DIR(path) mkdir(path, 0755)
 #endif
 #include "DateTimeUtil.hpp"
-#include "ResourceModule.hpp"
+#include "ResourceLink.hpp"
 
 using namespace std;
 
@@ -37,19 +41,8 @@ static bool has(const string& text, const string& part) {
     return text.find(part) != string::npos;
 }
 
-// Registers a parcel, then lets Task 1 process it onto its route.
-static void addParcel(IntakeModule& intake, const string& id, ParcelType type, int daysOld = 0) {
-    Parcel p;
-    p.parcelId        = id;
-    p.recipientId     = "TP077828";
-    p.recipientName   = "Test Student";
-    p.deliveryCompany = "DHL";
-    p.parcelType      = type;
-    p.arrivalDateTime = shiftDays(currentDateTime(), -daysOld);
-    string message;
-    intake.registerParcel(p, message);
-    intake.processNext();
-}
+static const char* RESOURCE_HEADER =
+    "resource_id|resource_type|location|resource_status|current_request_id|transactions_handled";
 
 // Creates a new database folder holding only the header line of each table.
 static string freshDatabase() {
@@ -61,6 +54,7 @@ static string freshDatabase() {
         {"parcels.txt", "parcel_id|recipient_id|recipient_name|delivery_company|parcel_type|arrival_datetime|parcel_status|delivery_requested"},
         {"parcel_routes.txt", "parcel_id|route|queue_position"},
         {"service_requests.txt", "request_id|parcel_id|recipient_id|recipient_name|service_type|priority|request_datetime|creation_sequence|request_status|started_datetime|closed_datetime|outcome_reason"},
+        {"resources.txt", RESOURCE_HEADER},
     };
     for (auto& table : tables) {
         ofstream out((dir + "/" + table[0]).c_str(), ios::trunc);
@@ -70,9 +64,54 @@ static string freshDatabase() {
     return dir;
 }
 
-static ParcelStatus statusOf(IntakeModule& intake, const string& id) {
-    return intake.findParcel(id)->status;
+// The three modules, wired together as in main.cpp.
+struct System {
+    IntakeModule   intake;
+    ServiceModule  services;
+    ResourceModule resources;
+    explicit System(const string& dir) : intake(dir), services(intake), resources(intake) {
+        connectServiceAndResources(services, resources);
+    }
+};
+
+// Registers a parcel, then lets Task 1 process it onto its route.
+static void addParcel(System& s, const string& id, ParcelType type, int daysOld = 0) {
+    Parcel p;
+    p.parcelId        = id;
+    p.recipientId     = "TP077828";
+    p.recipientName   = "Test Student";
+    p.deliveryCompany = "DHL";
+    p.parcelType      = type;
+    p.arrivalDateTime = shiftDays(currentDateTime(), -daysOld);
+    string message;
+    s.intake.registerParcel(p, message);
+    s.intake.processNext();
 }
+
+// Task 2 creates a request for the front parcel of a route. Returns its ID, or "".
+static string request(System& s, ParcelRoute route) {
+    string message;
+    if (!s.services.createFromRoute(route, message)) return "";
+    size_t start = message.find("REQ-");
+    return message.substr(start, message.find(':') - start);
+}
+
+static bool start(System& s, string& message) { return s.services.startNext(true, message); }
+
+static bool finish(System& s, const string& requestId, string& message) {
+    return s.services.completeRequest(requestId, "TP077828", message);
+}
+
+static RequestStatus requestStatus(System& s, const string& requestId) {
+    return s.services.findRequest(requestId)->status;
+}
+
+static string holderOf(System& s, const string& requestId) {
+    const Resource* r = s.resources.findByRequest(requestId);
+    return r == nullptr ? "" : r->resourceId;
+}
+
+// ================================================================
 
 static void testQueue() {
     CircularQueue<int, 3> q;
@@ -85,6 +124,10 @@ static void testQueue() {
         CHECK(q.dequeue(value) && value == i + 1);
         CHECK(q.enqueue(i + 4));
     }
+    CHECK(q.find(12, value) && value == 12 && !q.find(99, value));
+    int sum = 0;
+    q.forEach([&](int item) { sum += item; });
+    CHECK(sum == 11 + 12 + 13 && q.size() == 3);
 
     CircularQueue<int, 4> r;
     r.enqueue(10); r.enqueue(20); r.enqueue(30); r.enqueue(40);
@@ -95,195 +138,279 @@ static void testQueue() {
 }
 
 static void testRegister() {
-    IntakeModule intake(freshDatabase());
-    ResourceModule module(intake);
+    string dir = freshDatabase();
+    {
+        System s(dir);
+        string message;
+        CHECK(s.resources.registerResource(COLLECTION_COUNTER, "Block A", message));
+        CHECK(s.resources.findResource("CC-001") != nullptr);
+        CHECK(s.resources.registerResource(DELIVERY_PERSONNEL, "", message));
+        CHECK(s.resources.findResource("DP-001")->location == "Mobile");
+        CHECK(!s.resources.registerResource(COLLECTION_COUNTER, "", message));
+        CHECK(!s.resources.registerResource(COLLECTION_COUNTER, "A|B", message));
+        CHECK(s.resources.updateLocation("CC-001", "Block C", message));
+        CHECK(!s.resources.updateLocation("CC-999", "Block C", message));
+        for (int i = 1; i < MAX_RESOURCES_PER_TYPE; i++)
+            CHECK(s.resources.registerResource(COLLECTION_COUNTER, "Block A", message));
+        CHECK(!s.resources.registerResource(COLLECTION_COUNTER, "Block A", message));
+    }
+    // Everything was saved, and numbering carries on after a restart.
+    System s(dir);
     string message;
-    CHECK(module.registerResource(COLLECTION_COUNTER, "Block A", message));
-    CHECK(module.findResource("CC-001") != nullptr);
-    CHECK(module.registerResource(DELIVERY_PERSONNEL, "", message));
-    CHECK(!module.registerResource(COLLECTION_COUNTER, "", message));
-    CHECK(module.updateLocation("CC-001", "Block C", message));
-    CHECK(!module.updateLocation("CC-999", "Block C", message));
-    for (int i = 1; i < MAX_RESOURCES_PER_TYPE; i++)
-        CHECK(module.registerResource(COLLECTION_COUNTER, "Block A", message));
-    CHECK(!module.registerResource(COLLECTION_COUNTER, "Block A", message));
+    CHECK(s.resources.findResource("CC-001")->location == "Block C");
+    CHECK(s.resources.findResource("CC-020") != nullptr);
+    CHECK(!s.resources.registerResource(COLLECTION_COUNTER, "Block A", message));
+    CHECK(s.resources.registerResource(DELIVERY_PERSONNEL, "", message) && has(message, "DP-002"));
 }
 
 static void testFairRotation() {
-    IntakeModule intake(freshDatabase());
-    ResourceModule module(intake);
+    System s(freshDatabase());
     string message;
-    module.registerResource(COLLECTION_COUNTER, "Block A", message);
-    module.registerResource(COLLECTION_COUNTER, "Block A", message);
-    module.registerResource(COLLECTION_COUNTER, "Block A", message);
+    s.resources.registerResource(COLLECTION_COUNTER, "Block A", message);
+    s.resources.registerResource(COLLECTION_COUNTER, "Block A", message);
+    s.resources.registerResource(COLLECTION_COUNTER, "Block A", message);
 
     for (int i = 0; i < 30; i++) {
-        addParcel(intake, "PKG-" + to_string(1000 + i), STANDARD_PARCEL);
-        CHECK(module.assignNext(ROUTE_COLLECTION, message));
+        addParcel(s, "PKG-" + to_string(1000 + i), STANDARD_PARCEL);
+        string id = request(s, ROUTE_COLLECTION);
+        CHECK(start(s, message));
         string expected = "CC-00" + to_string(i % 3 + 1);
         CHECK(has(message, expected));
-        CHECK(module.complete(expected, message));
+        CHECK(holderOf(s, id) == expected);
+        CHECK(finish(s, id, message));
+        CHECK(holderOf(s, id).empty());
     }
-    CHECK(module.findResource("CC-001")->transactions == 10);
-    CHECK(module.findResource("CC-003")->transactions == 10);
+    CHECK(s.resources.findResource("CC-001")->transactions == 10);
+    CHECK(s.resources.findResource("CC-003")->transactions == 10);
 }
 
 static void testRoutes() {
-    IntakeModule intake(freshDatabase());
-    ResourceModule module(intake);
+    System s(freshDatabase());
     string message;
-    module.loadSampleResources();
+    s.resources.loadSampleResources();
 
-    addParcel(intake, "PKG-2001", STANDARD_PARCEL);
-    addParcel(intake, "PKG-2002", LARGE_PARCEL);
-    addParcel(intake, "PKG-2003", FRAGILE_PARCEL);
-    addParcel(intake, "PKG-2004", STANDARD_PARCEL, 10);     // too old: returned
+    addParcel(s, "PKG-2001", STANDARD_PARCEL);
+    addParcel(s, "PKG-2002", LARGE_PARCEL);
+    addParcel(s, "PKG-2003", FRAGILE_PARCEL);
+    addParcel(s, "PKG-2004", STANDARD_PARCEL, 10);     // too old: returned
 
-    CHECK(module.assignNext(ROUTE_COLLECTION, message));
-    CHECK(module.complete("CC-001", message));
-    CHECK(statusOf(intake, "PKG-2001") == COLLECTED);
+    string collect = request(s, ROUTE_COLLECTION);
+    CHECK(start(s, message) && holderOf(s, collect) == "CC-001");
+    CHECK(finish(s, collect, message));
+    CHECK(s.intake.findParcel("PKG-2001")->status == COLLECTED);
 
-    CHECK(module.assignNext(ROUTE_DELIVERY, message));
-    CHECK(statusOf(intake, "PKG-2002") == OUT_FOR_DELIVERY);
-    CHECK(module.complete("DP-001", message));
-    CHECK(statusOf(intake, "PKG-2002") == COLLECTED);
+    // A delivery person is used before a delivery desk.
+    string deliver = request(s, ROUTE_DELIVERY);
+    CHECK(start(s, message) && holderOf(s, deliver) == "DP-001");
+    CHECK(s.intake.findParcel("PKG-2002")->status == OUT_FOR_DELIVERY);
+    CHECK(finish(s, deliver, message));
+    CHECK(s.resources.findResource("DP-001")->transactions == 1);
 
-    CHECK(module.assignNext(ROUTE_RETURN, message));
-    CHECK(module.complete("DD-001", message));
-    CHECK(statusOf(intake, "PKG-2004") == RETURNED);
+    string giveBack = request(s, ROUTE_RETURN);
+    CHECK(start(s, message) && holderOf(s, giveBack) == "DD-001");
+    CHECK(finish(s, giveBack, message));
+    CHECK(s.intake.findParcel("PKG-2004")->status == RETURNED);
 
-    // Special handling, and then the parcel still needs a counter.
-    CHECK(module.assignNext(ROUTE_SPECIAL_HANDLING, message));
-    CHECK(module.complete("SH-001", message));
-    CHECK(statusOf(intake, "PKG-2003") == READY_FOR_COLLECTION);
-    CHECK(module.assignNext(ROUTE_COLLECTION, message) && has(message, "PKG-2003"));
-    CHECK(module.findResource("CC-002")->current.parcelId == "PKG-2003");
+    // Special handling, then Task 2 queues the parcel for collection; the counter that
+    // has been idle longest (CC-002, since CC-001 went to the rear) serves it.
+    string special = request(s, ROUTE_SPECIAL_HANDLING);
+    CHECK(start(s, message) && holderOf(s, special) == "SH-001");
+    CHECK(finish(s, special, message));
+    CHECK(s.intake.findParcel("PKG-2003")->status == READY_FOR_COLLECTION);
+    string again = request(s, ROUTE_COLLECTION);
+    CHECK(start(s, message) && holderOf(s, again) == "CC-002");
+    CHECK(s.resources.findResource("CC-002")->current.parcelId == "PKG-2003");
 }
 
-static void testExceptions() {
-    IntakeModule intake(freshDatabase());
-    ResourceModule module(intake);
+static void testNoResource() {
+    System s(freshDatabase());
     string message;
 
-    CHECK(!module.assignNext(ROUTE_COLLECTION, message) && has(message, "No parcels"));
+    addParcel(s, "PKG-3001", STANDARD_PARCEL);
+    string first = request(s, ROUTE_COLLECTION);
+    CHECK(!start(s, message) && has(message, "in service") && has(message, "Pending"));
+    CHECK(requestStatus(s, first) == RequestStatus::PENDING);
 
-    addParcel(intake, "PKG-4001", STANDARD_PARCEL);
-    CHECK(!module.assignNext(ROUTE_COLLECTION, message) && has(message, "in service"));
-    CHECK(intake.laneCount(ROUTE_COLLECTION) == 1);         // not lost
+    s.resources.registerResource(COLLECTION_COUNTER, "Block A", message);
+    CHECK(start(s, message) && has(message, "CC-001"));
+    CHECK(requestStatus(s, first) == RequestStatus::PROCESSING);
 
-    module.registerResource(COLLECTION_COUNTER, "Block A", message);
-    module.registerResource(DELIVERY_PERSONNEL, "", message);
+    addParcel(s, "PKG-3002", STANDARD_PARCEL);
+    string second = request(s, ROUTE_COLLECTION);
+    CHECK(!start(s, message) && has(message, "occupied"));
+    CHECK(requestStatus(s, second) == RequestStatus::PENDING);
 
-    CHECK(module.assignParcel("PKG-4001", "", "", message));
-    CHECK(!module.assignParcel("PKG-4001", "", "", message) && has(message, "already assigned"));
+    // Direct calls: duplicate request, duplicate parcel, Hold route, missing IDs.
+    CHECK(!s.resources.assignRequest(first, "PKG-3001", ROUTE_COLLECTION, message) && has(message, "already assigned"));
+    CHECK(!s.resources.assignRequest("REQ-9999", "PKG-3001", ROUTE_COLLECTION, message) && has(message, "already assigned"));
+    CHECK(!s.resources.assignRequest("REQ-9999", "PKG-3002", ROUTE_HOLD, message) && has(message, "cannot be given"));
+    CHECK(!s.resources.assignRequest("", "PKG-3002", ROUTE_COLLECTION, message));
+}
 
-    addParcel(intake, "PKG-4002", STANDARD_PARCEL);
-    CHECK(!module.assignNext(ROUTE_COLLECTION, message) && has(message, "occupied"));
-    CHECK(!module.assignParcel("PKG-9999", "", "", message) && has(message, "not found"));
-    CHECK(!module.assignParcel("PKG-4002", "", "CC-999", message) && has(message, "not found"));
-    CHECK(!module.assignParcel("PKG-4002", "", "CC-001", message) && has(message, "Occupied"));
-    CHECK(!module.assignParcel("PKG-4002", "", "DP-001", message) && has(message, "cannot handle"));
+static void testCancelAndFailedDelivery() {
+    System s(freshDatabase());
+    string message;
+    s.resources.registerResource(DELIVERY_PERSONNEL, "", message);
 
-    CHECK(module.changeStatus("DP-001", RES_MAINTENANCE, message));
-    addParcel(intake, "PKG-4003", LARGE_PARCEL);
-    CHECK(!module.assignParcel("PKG-4003", "", "DP-001", message) && has(message, "Maintenance"));
-    CHECK(!module.assignNext(ROUTE_DELIVERY, message) && has(message, "in service"));
+    addParcel(s, "PKG-4001", LARGE_PARCEL);
+    string id = request(s, ROUTE_DELIVERY);
+    CHECK(start(s, message) && holderOf(s, id) == "DP-001");
+    CHECK(s.services.cancelRequest(id, "Recipient asked to wait", message));
+    CHECK(holderOf(s, id).empty());
+    CHECK(s.resources.findResource("DP-001")->status == RES_AVAILABLE);
+    CHECK(s.resources.findResource("DP-001")->transactions == 0);
 
-    CHECK(!module.release("CC-999", message));
-    CHECK(!module.release("DP-001", message));
-    CHECK(!module.complete("DP-001", message));
-    CHECK(!module.changeStatus("CC-999", RES_UNAVAILABLE, message));
-    CHECK(!module.changeStatus("DP-001", RES_MAINTENANCE, message));
-    CHECK(!module.changeStatus("DP-001", RES_OCCUPIED, message));
-    CHECK(!module.changeStatus("CC-001", RES_AVAILABLE, message));
+    // The cancelled parcel is back in the delivery lane: try again and fail the delivery.
+    string retry = request(s, ROUTE_DELIVERY);
+    CHECK(start(s, message) && holderOf(s, retry) == "DP-001");
+    CHECK(s.services.recordFailedDelivery(retry, "Nobody at the hostel", message));
+    CHECK(s.resources.findResource("DP-001")->status == RES_AVAILABLE);
+    CHECK(s.resources.findResource("DP-001")->transactions == 0);
+}
 
-    CHECK(!module.assign("PKG-4003", "", ROUTE_HOLD, "", message));
+static void testReleaseAndWaiting() {
+    System s(freshDatabase());
+    string message;
+    s.resources.registerResource(COLLECTION_COUNTER, "Block A", message);
+    s.resources.registerResource(COLLECTION_COUNTER, "Block A", message);
+
+    addParcel(s, "PKG-6001", STANDARD_PARCEL);
+    string a = request(s, ROUTE_COLLECTION);
+    CHECK(start(s, message) && holderOf(s, a) == "CC-001");
+    addParcel(s, "PKG-6002", STANDARD_PARCEL);
+    string b = request(s, ROUTE_COLLECTION);
+    CHECK(start(s, message) && holderOf(s, b) == "CC-002");
+
+    CHECK(s.resources.release("CC-001", message));
+    CHECK(s.resources.findResource("CC-001")->status == RES_AVAILABLE);
+    CHECK(s.resources.findResource("CC-001")->transactions == 0);
+    CHECK(s.resources.waitingCount(ROUTE_COLLECTION) == 1);
+    CHECK(requestStatus(s, a) == RequestStatus::PROCESSING);     // still in progress
+
+    // While it waits, its request ID and parcel cannot be handed out again.
+    CHECK(!s.resources.assignRequest(a, "PKG-7777", ROUTE_COLLECTION, message) && has(message, "waiting"));
+    CHECK(!s.resources.assignRequest("REQ-7777", "PKG-6001", ROUTE_COLLECTION, message) && has(message, "waiting"));
+
+    // A new request does not jump ahead of it.
+    addParcel(s, "PKG-6003", STANDARD_PARCEL);
+    string c = request(s, ROUTE_COLLECTION);
+    CHECK(!start(s, message) && has(message, "Assign them first"));
+    CHECK(requestStatus(s, c) == RequestStatus::PENDING);
+
+    // Staff choose the resource: bad choices are refused.
+    CHECK(!s.resources.assignWaiting(a, "CC-999", message) && has(message, "not found"));
+    CHECK(!s.resources.assignWaiting(a, "CC-002", message) && has(message, "Occupied"));
+    CHECK(s.resources.changeStatus("CC-001", RES_MAINTENANCE, message));
+    CHECK(!s.resources.assignWaiting(a, "CC-001", message) && has(message, "Maintenance"));
+    CHECK(!s.resources.assignWaiting(c, "", message) && has(message, "not waiting"));
+    CHECK(!s.resources.assignWaiting(b, "", message) && has(message, "already assigned"));
+    CHECK(s.resources.changeStatus("CC-001", RES_AVAILABLE, message));
+    CHECK(s.resources.assignWaiting(a, "CC-001", message));
+    CHECK(s.resources.waitingCount(ROUTE_COLLECTION) == 0);
+
+    // Completing a request that is waiting just takes it off the line.
+    CHECK(s.resources.release("CC-002", message));
+    CHECK(finish(s, b, message) && has(message, "waiting line"));
+    CHECK(s.resources.waitingCount(ROUTE_COLLECTION) == 0);
+    CHECK(start(s, message) && holderOf(s, c) == "CC-002");
 }
 
 static void testFailureDuringJob() {
-    IntakeModule intake(freshDatabase());
-    ResourceModule module(intake);
+    System s(freshDatabase());
     string message;
-    module.registerResource(DELIVERY_PERSONNEL, "", message);
-    module.registerResource(DELIVERY_PERSONNEL, "", message);
+    s.resources.registerResource(DELIVERY_PERSONNEL, "", message);
+    s.resources.registerResource(DELIVERY_PERSONNEL, "", message);
 
-    // Another courier is free: the parcel moves straight away.
-    addParcel(intake, "PKG-5001", LARGE_PARCEL);
-    CHECK(module.assignNext(ROUTE_DELIVERY, message));
-    CHECK(module.changeStatus("DP-001", RES_UNAVAILABLE, message));
-    CHECK(module.findResource("DP-001")->current.parcelId.empty());
-    CHECK(module.findResource("DP-002")->current.parcelId == "PKG-5001");
-    CHECK(statusOf(intake, "PKG-5001") == OUT_FOR_DELIVERY);
+    // Another courier is free: the request moves straight away.
+    addParcel(s, "PKG-5001", LARGE_PARCEL);
+    string id = request(s, ROUTE_DELIVERY);
+    CHECK(start(s, message) && holderOf(s, id) == "DP-001");
+    CHECK(s.resources.changeStatus("DP-001", RES_UNAVAILABLE, message));
+    CHECK(s.resources.findResource("DP-001")->current.requestId.empty());
+    CHECK(holderOf(s, id) == "DP-002");
 
-    // None is free: it waits, and goes before newer parcels when a courier returns.
-    CHECK(module.changeStatus("DP-002", RES_MAINTENANCE, message));
-    addParcel(intake, "PKG-5002", LARGE_PARCEL);
-    CHECK(module.changeStatus("DP-002", RES_AVAILABLE, message));
-    CHECK(module.assignNext(ROUTE_DELIVERY, message) && has(message, "PKG-5001"));
-    CHECK(module.complete("DP-002", message));
-    CHECK(statusOf(intake, "PKG-5001") == COLLECTED);
-    CHECK(module.findResource("DP-001")->transactions == 0);
-    CHECK(module.findResource("DP-002")->transactions == 1);
+    // None is free: it waits until a courier returns.
+    CHECK(s.resources.changeStatus("DP-002", RES_MAINTENANCE, message) && has(message, "waits"));
+    CHECK(s.resources.waitingCount(ROUTE_DELIVERY) == 1);
+    CHECK(s.resources.changeStatus("DP-002", RES_AVAILABLE, message));
+    CHECK(s.resources.assignNextWaiting(ROUTE_DELIVERY, message) && holderOf(s, id) == "DP-002");
+    CHECK(finish(s, id, message));
+    CHECK(s.intake.findParcel("PKG-5001")->status == COLLECTED);
+    CHECK(s.resources.findResource("DP-001")->transactions == 0);
+    CHECK(s.resources.findResource("DP-002")->transactions == 1);
+    CHECK(!s.resources.assignNextWaiting(ROUTE_DELIVERY, message) && has(message, "No requests"));
 }
 
-static void testReleaseAndRequests() {
-    IntakeModule intake(freshDatabase());
-    ResourceModule module(intake);
+static void testExceptions() {
+    System s(freshDatabase());
     string message;
-    module.registerResource(COLLECTION_COUNTER, "Block A", message);
-    module.registerResource(COLLECTION_COUNTER, "Block A", message);
+    s.resources.registerResource(COLLECTION_COUNTER, "Block A", message);
+    s.resources.registerResource(DELIVERY_PERSONNEL, "", message);
+    addParcel(s, "PKG-8001", STANDARD_PARCEL);
+    request(s, ROUTE_COLLECTION);
+    start(s, message);
 
-    addParcel(intake, "PKG-6001", STANDARD_PARCEL);
-    addParcel(intake, "PKG-6002", STANDARD_PARCEL);
-
-    CHECK(module.assign("PKG-6001", "REQ-1", ROUTE_COLLECTION, "", message));
-    CHECK(!module.assign("PKG-6002", "REQ-1", ROUTE_COLLECTION, "", message));   // duplicate request
-
-    CHECK(module.release("CC-001", message));
-    CHECK(module.findResource("CC-001")->status == RES_AVAILABLE);
-    CHECK(module.findResource("CC-001")->transactions == 0);
-
-    // The released parcel goes first and keeps its request.
-    CHECK(module.assignNext(ROUTE_COLLECTION, message) && has(message, "PKG-6001"));
-    CHECK(module.findResource("CC-002")->current.requestId == "REQ-1");
+    CHECK(!s.resources.release("CC-999", message) && has(message, "not found"));
+    CHECK(!s.resources.release("DP-001", message) && has(message, "nothing to release"));
+    CHECK(!s.resources.changeStatus("CC-999", RES_UNAVAILABLE, message));
+    CHECK(s.resources.changeStatus("DP-001", RES_MAINTENANCE, message));
+    CHECK(!s.resources.changeStatus("DP-001", RES_MAINTENANCE, message) && has(message, "already"));
+    CHECK(!s.resources.changeStatus("DP-001", RES_OCCUPIED, message));
+    CHECK(!s.resources.changeStatus("CC-001", RES_AVAILABLE, message) && has(message, "has a request"));
+    CHECK(!s.resources.assignNextWaiting(ROUTE_HOLD, message));
 }
 
-static void testChangesFromTask1() {
-    IntakeModule intake(freshDatabase());
-    ResourceModule module(intake);
-    string message;
-    module.registerResource(COLLECTION_COUNTER, "Block A", message);
-    module.registerResource(COLLECTION_COUNTER, "Block A", message);
+static void testRestart() {
+    string dir = freshDatabase();
+    string a, b, c;
+    {
+        System s(dir);
+        string message;
+        s.resources.loadSampleResources();
+        addParcel(s, "PKG-9001", STANDARD_PARCEL);
+        addParcel(s, "PKG-9002", LARGE_PARCEL);
+        addParcel(s, "PKG-9003", STANDARD_PARCEL);
+        a = request(s, ROUTE_COLLECTION);
+        CHECK(start(s, message) && holderOf(s, a) == "CC-001");
+        CHECK(finish(s, a, message));                               // CC-001 handled 1
+        b = request(s, ROUTE_COLLECTION);
+        CHECK(start(s, message) && holderOf(s, b) == "CC-002");
+        c = request(s, ROUTE_DELIVERY);
+        CHECK(start(s, message) && holderOf(s, c) == "DP-001");
+        CHECK(s.resources.release("DP-001", message));              // c waits
+        CHECK(s.resources.changeStatus("CC-003", RES_MAINTENANCE, message));
+    }
+    {
+        System s(dir);
+        string message;
+        CHECK(s.resources.findResource("CC-001")->transactions == 1);
+        CHECK(holderOf(s, b) == "CC-002");
+        CHECK(s.resources.findResource("CC-002")->current.parcelId == "PKG-9003");
+        CHECK(s.resources.findResource("CC-003")->status == RES_MAINTENANCE);
+        CHECK(s.resources.waitingCount(ROUTE_DELIVERY) == 1);
+        CHECK(s.resources.assignNextWaiting(ROUTE_DELIVERY, message));
+        CHECK(finish(s, b, message) && s.resources.findResource("CC-002")->transactions == 1);
+    }
 
-    addParcel(intake, "PKG-7001", STANDARD_PARCEL);
-    addParcel(intake, "PKG-7002", STANDARD_PARCEL);
-    CHECK(module.assignNext(ROUTE_COLLECTION, message));
-    CHECK(module.assignNext(ROUTE_COLLECTION, message));
+    // A saved resource whose request is no longer in progress is freed on loading.
+    {
+        ofstream out((dir + "/resources.txt").c_str(), ios::app);
+        out << "SH-002|SPECIAL_HANDLING_COUNTER|Room 2|OCCUPIED|REQ-9999|4\n";
+    }
+    {
+        System s(dir);
+        CHECK(s.resources.findResource("SH-002")->status == RES_AVAILABLE);
+        CHECK(s.resources.findResource("SH-002")->transactions == 4);
+    }
 
-    CHECK(intake.updateParcelStatus("PKG-7001", MISSING, message));
-    CHECK(intake.updateParcelStatus("PKG-7002", COLLECTED, message));
-    CHECK(intake.removeParcel("PKG-7002", message));
-    CHECK(module.sync() == 2);
-    CHECK(module.sync() == 0);
-    CHECK(module.findResource("CC-001")->status == RES_AVAILABLE);
-    CHECK(module.findResource("CC-002")->status == RES_AVAILABLE);
-    CHECK(module.findResource("CC-001")->transactions == 0);
-}
-
-static void testAssignFromMiddleOfLane() {
-    IntakeModule intake(freshDatabase());
-    ResourceModule module(intake);
-    string message;
-    module.registerResource(COLLECTION_COUNTER, "Block A", message);
-    module.registerResource(COLLECTION_COUNTER, "Block A", message);
-
-    addParcel(intake, "PKG-8001", STANDARD_PARCEL);
-    addParcel(intake, "PKG-8002", STANDARD_PARCEL);
-    CHECK(module.assignParcel("PKG-8002", "", "", message));
-    CHECK(module.assignNext(ROUTE_COLLECTION, message) && has(message, "PKG-8001"));
-
-    // Its old lane entry must not be handed out a second time.
-    CHECK(!module.assignNext(ROUTE_COLLECTION, message) && has(message, "No parcels"));
+    // A broken file stops loading, like Task 1's files do.
+    {
+        ofstream out((dir + "/resources.txt").c_str(), ios::app);
+        out << "XX-001|COLLECTION_COUNTER|Block A|AVAILABLE||0\n";
+    }
+    bool threw = false;
+    try { System s(dir); } catch (const runtime_error&) { threw = true; }
+    CHECK(threw);
 }
 
 int main() {
@@ -291,11 +418,12 @@ int main() {
     testRegister();
     testFairRotation();
     testRoutes();
-    testExceptions();
+    testNoResource();
+    testCancelAndFailedDelivery();
+    testReleaseAndWaiting();
     testFailureDuringJob();
-    testReleaseAndRequests();
-    testChangesFromTask1();
-    testAssignFromMiddleOfLane();
+    testExceptions();
+    testRestart();
 
     cout << "Passed: " << passed << "   Failed: " << failed << "\n";
     return failed == 0 ? 0 : 1;
