@@ -6,6 +6,7 @@
 #include "ParcelClassifier.hpp"
 #include "StatusRules.hpp"
 #include "Validator.hpp"
+#include "IntakePersistence.hpp"
 
 using namespace std;
 
@@ -132,6 +133,7 @@ IntakeModule::RegisterResult IntakeModule::registerParcel(const Parcel& input, s
 
     // 4. Join the back of the pending queue
     pending.enqueue(p.parcelId);
+    saveDatabase();
     message = "Parcel " + p.parcelId + " registered and added to the pending queue (position "
               + to_string(pending.size()) + ").";
     return REGISTER_OK;
@@ -184,6 +186,10 @@ void IntakeModule::removeFromAllLanes(const string& parcelId) {
 }
 
 bool IntakeModule::updateParcelStatus(const string& parcelId, ParcelStatus newStatus, string& message) {
+    if (activeService && activeService(parcelId)) {
+        message = "Parcel has an active service. Complete or cancel it in Task 2 first.";
+        return false;
+    }
     Parcel* p = registry.search(parcelId);
     if (p == nullptr) {
         message = "Parcel " + parcelId + " not found.";
@@ -191,6 +197,10 @@ bool IntakeModule::updateParcelStatus(const string& parcelId, ParcelStatus newSt
     }
 
     ParcelStatus oldStatus = p->status;
+    if (oldStatus == PENDING && newStatus == PROCESSING) {
+        message = "Use Process next pending parcel so a route is assigned.";
+        return false;
+    }
     if (!changeStatus(*p, newStatus, message)) return false;
 
     // Keep the queues in step with the new status.
@@ -206,7 +216,11 @@ bool IntakeModule::updateParcelStatus(const string& parcelId, ParcelStatus newSt
     } else if (newStatus == ON_HOLD) {                    // waits in the Hold queue
         removeFromAllLanes(parcelId);
         lanes[ROUTE_HOLD].enqueue(parcelId);
+    } else if (newStatus == READY_FOR_COLLECTION || newStatus == OUT_FOR_DELIVERY) {
+        removeFromAllLanes(parcelId);
+        lanes[newStatus == READY_FOR_COLLECTION ? ROUTE_COLLECTION : ROUTE_DELIVERY].enqueue(parcelId);
     }
+    saveDatabase();
     return true;
 }
 
@@ -234,12 +248,21 @@ bool IntakeModule::checkEditable(const Parcel& p, string& message) const {
 }
 
 bool IntakeModule::updateParcelDetails(const Parcel& updated, string& message) {
+    if (activeService && activeService(updated.parcelId)) {
+        message = "Parcel details are locked by an active service.";
+        return false;
+    }
     Parcel* stored = registry.search(updated.parcelId);
     if (stored == nullptr) {
         message = "Parcel " + updated.parcelId + " not found.";
         return false;
     }
     if (!checkEditable(*stored, message)) return false;
+    if (referencedByService && referencedByService(updated.parcelId) &&
+        updated.arrivalDateTime != stored->arrivalDateTime) {
+        message = "Arrival time is locked because this parcel has service history.";
+        return false;
+    }
 
     // The status is not part of the details: it can only change through the status rules.
     Parcel candidate = updated;
@@ -248,6 +271,7 @@ bool IntakeModule::updateParcelDetails(const Parcel& updated, string& message) {
     if (!validateParcel(candidate, message)) return false;      // the stored record stays as it was
 
     *stored = candidate;
+    saveDatabase();
     message = "Details of " + candidate.parcelId + " updated.";
     return true;
 }
@@ -263,6 +287,10 @@ bool IntakeModule::checkRemovable(const Parcel& p, string& message) const {
 }
 
 bool IntakeModule::removeParcel(const string& parcelId, string& message) {
+    if (referencedByService && referencedByService(parcelId)) {
+        message = "Parcel is referenced by service history and cannot be deleted.";
+        return false;
+    }
     Parcel* p = registry.search(parcelId);
     if (p == nullptr) {
         message = "Parcel " + parcelId + " not found.";
@@ -275,6 +303,7 @@ bool IntakeModule::removeParcel(const string& parcelId, string& message) {
     removeFromAllLanes(parcelId);
 
     registry.remove(parcelId);
+    saveDatabase();
     message = "Parcel " + parcelId + " removed from the records.";
     return true;
 }
@@ -317,6 +346,7 @@ ProcessOutcome IntakeModule::processNext(const string& now) {
         else if (outcome.route == ROUTE_HOLD)   changeStatus(*p, ON_HOLD, ignored);
 
         lanes[outcome.route].enqueue(id);
+        saveDatabase();
 
         outcome.processed   = true;
         outcome.finalStatus = p->status;
@@ -335,7 +365,10 @@ Parcel* IntakeModule::takeFromLane(ParcelRoute route) {
     string id;
     while (lanes[route].dequeue(id)) {
         Parcel* p = registry.search(id);
-        if (p != nullptr) return p;                             // skip any stale entry
+        if (p != nullptr) {
+            saveDatabase();
+            return p;
+        }
     }
     return nullptr;
 }

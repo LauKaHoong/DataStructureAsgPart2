@@ -2,12 +2,23 @@
 // Task 3 - Automatic tests. This is a separate program with its own main().
 //
 // Build from the project folder:
-//   g++ -std=c++17 -Wall -Wextra -Ishared -Itask1_intake -Itask3_resource
+//   g++ -std=c++11 -Wall -Wextra -Ishared -Itask1_intake -Itask3_resource
 //       task3_resource/ResourceModuleTests.cpp task3_resource/ResourceModule.cpp
 //       task1_intake/IntakeModule.cpp -o resource_tests
+//
+// Each test gets its own empty database under resource_tests_db/, so the tests
+// never read or change the real Database folder.
 
+#include <fstream>
 #include <iostream>
 #include <string>
+#ifdef _WIN32
+#include <direct.h>
+#define MAKE_DIR(path) _mkdir(path)
+#else
+#include <sys/stat.h>
+#define MAKE_DIR(path) mkdir(path, 0755)
+#endif
 #include "DateTimeUtil.hpp"
 #include "ResourceModule.hpp"
 
@@ -40,6 +51,25 @@ static void addParcel(IntakeModule& intake, const string& id, ParcelType type, i
     intake.processNext();
 }
 
+// Creates a new database folder holding only the header line of each table.
+static string freshDatabase() {
+    static int count = 0;
+    MAKE_DIR("resource_tests_db");
+    string dir = "resource_tests_db/" + to_string(++count);
+    MAKE_DIR(dir.c_str());
+    const char* tables[][2] = {
+        {"parcels.txt", "parcel_id|recipient_id|recipient_name|delivery_company|parcel_type|arrival_datetime|parcel_status|delivery_requested"},
+        {"parcel_routes.txt", "parcel_id|route|queue_position"},
+        {"service_requests.txt", "request_id|parcel_id|recipient_id|recipient_name|service_type|priority|request_datetime|creation_sequence|request_status|started_datetime|closed_datetime|outcome_reason"},
+    };
+    for (auto& table : tables) {
+        ofstream out((dir + "/" + table[0]).c_str(), ios::trunc);
+        out << table[1] << "\n";
+    }
+    remove((dir + "/intake.transaction").c_str());
+    return dir;
+}
+
 static ParcelStatus statusOf(IntakeModule& intake, const string& id) {
     return intake.findParcel(id)->status;
 }
@@ -65,7 +95,7 @@ static void testQueue() {
 }
 
 static void testRegister() {
-    IntakeModule intake;
+    IntakeModule intake(freshDatabase());
     ResourceModule module(intake);
     string message;
     CHECK(module.registerResource(COLLECTION_COUNTER, "Block A", message));
@@ -80,7 +110,7 @@ static void testRegister() {
 }
 
 static void testFairRotation() {
-    IntakeModule intake;
+    IntakeModule intake(freshDatabase());
     ResourceModule module(intake);
     string message;
     module.registerResource(COLLECTION_COUNTER, "Block A", message);
@@ -99,7 +129,7 @@ static void testFairRotation() {
 }
 
 static void testRoutes() {
-    IntakeModule intake;
+    IntakeModule intake(freshDatabase());
     ResourceModule module(intake);
     string message;
     module.loadSampleResources();
@@ -131,7 +161,7 @@ static void testRoutes() {
 }
 
 static void testExceptions() {
-    IntakeModule intake;
+    IntakeModule intake(freshDatabase());
     ResourceModule module(intake);
     string message;
 
@@ -171,7 +201,7 @@ static void testExceptions() {
 }
 
 static void testFailureDuringJob() {
-    IntakeModule intake;
+    IntakeModule intake(freshDatabase());
     ResourceModule module(intake);
     string message;
     module.registerResource(DELIVERY_PERSONNEL, "", message);
@@ -197,7 +227,7 @@ static void testFailureDuringJob() {
 }
 
 static void testReleaseAndRequests() {
-    IntakeModule intake;
+    IntakeModule intake(freshDatabase());
     ResourceModule module(intake);
     string message;
     module.registerResource(COLLECTION_COUNTER, "Block A", message);
@@ -219,7 +249,7 @@ static void testReleaseAndRequests() {
 }
 
 static void testChangesFromTask1() {
-    IntakeModule intake;
+    IntakeModule intake(freshDatabase());
     ResourceModule module(intake);
     string message;
     module.registerResource(COLLECTION_COUNTER, "Block A", message);
@@ -241,7 +271,7 @@ static void testChangesFromTask1() {
 }
 
 static void testAssignFromMiddleOfLane() {
-    IntakeModule intake;
+    IntakeModule intake(freshDatabase());
     ResourceModule module(intake);
     string message;
     module.registerResource(COLLECTION_COUNTER, "Block A", message);

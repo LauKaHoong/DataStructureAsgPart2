@@ -1,0 +1,1 @@
+resource_id|resource_type|location|resource_status|current_request_id|transactions_handled

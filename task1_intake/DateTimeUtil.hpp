@@ -2,16 +2,18 @@
 #define DATE_TIME_UTIL_HPP
 
 #include <cstdio>
+
+using namespace std;
 #include <ctime>
 #include <string>
 #include "Validator.hpp"
 
-inline std::string currentDateTime() {
-    std::time_t now = std::time(nullptr);
-    std::tm* local = std::localtime(&now);
+inline string currentDateTime() {
+    time_t now = time(nullptr);
+    tm* local = localtime(&now);
     if (local == nullptr) return "2000-01-01 00:00";
     char buffer[20];
-    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M", local);
+    strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M", local);
     return buffer;
 }
 
@@ -24,12 +26,12 @@ inline long dayNumber(int year, int month, int day) {
     return days + day;
 }
 
-inline std::string shiftDays(const std::string& dateTime, int days) {
+inline string shiftDays(const string& dateTime, int days) {
     if (!isValidDateTime(dateTime)) return dateTime;
 
-    int year  = std::stoi(dateTime.substr(0, 4));
-    int month = std::stoi(dateTime.substr(5, 2));
-    int day   = std::stoi(dateTime.substr(8, 2));
+    int year  = stoi(dateTime.substr(0, 4));
+    int month = stoi(dateTime.substr(5, 2));
+    int day   = stoi(dateTime.substr(8, 2));
 
     while (days > 0) {                                  
         day++;
@@ -51,17 +53,17 @@ inline std::string shiftDays(const std::string& dateTime, int days) {
     }
 
     char buffer[16];
-    std::snprintf(buffer, sizeof(buffer), "%04d-%02d-%02d", year, month, day);
-    return std::string(buffer) + dateTime.substr(10);   // keep " HH:MM"
+    snprintf(buffer, sizeof(buffer), "%04d-%02d-%02d", year, month, day);
+    return string(buffer) + dateTime.substr(10);   // keep " HH:MM"
 }
 
-inline long daysBetween(const std::string& earlier, const std::string& later) {
+inline long daysBetween(const string& earlier, const string& later) {
     if (!isValidDateTime(earlier) || !isValidDateTime(later)) return 0;
 
-    auto dayOf = [](const std::string& s) {
-        int year  = std::stoi(s.substr(0, 4));
-        int month = std::stoi(s.substr(5, 2));
-        int day   = std::stoi(s.substr(8, 2));
+    auto dayOf = [](const string& s) {
+        int year  = stoi(s.substr(0, 4));
+        int month = stoi(s.substr(5, 2));
+        int day   = stoi(s.substr(8, 2));
         return dayNumber(year, month, day);
     };
     return dayOf(later) - dayOf(earlier);

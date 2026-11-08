@@ -2,29 +2,31 @@
 #define VALIDATOR_HPP
 
 #include <cctype>
+
+using namespace std;
 #include <cstddef>
 #include <string>
 #include "Parcel.hpp"
 
-inline std::string trim(const std::string& s) {
-    std::size_t begin = 0, end = s.size();
-    while (begin < end && std::isspace(static_cast<unsigned char>(s[begin]))) begin++;
-    while (end > begin && std::isspace(static_cast<unsigned char>(s[end - 1]))) end--;
+inline string trim(const string& s) {
+    size_t begin = 0, end = s.size();
+    while (begin < end && isspace(static_cast<unsigned char>(s[begin]))) begin++;
+    while (end > begin && isspace(static_cast<unsigned char>(s[end - 1]))) end--;
     return s.substr(begin, end - begin);
 }
 
-inline bool isBlank(const std::string& s) {
+inline bool isBlank(const string& s) {
     return trim(s).empty();
 }
 
 inline bool isUpperLetter(char c) { return c >= 'A' && c <= 'Z'; }
-inline bool isLetter(char c)      { return std::isalpha(static_cast<unsigned char>(c)) != 0; }
+inline bool isLetter(char c)      { return isalpha(static_cast<unsigned char>(c)) != 0; }
 inline bool isDigit(char c)       { return c >= '0' && c <= '9'; }
 
-inline bool isValidParcelId(const std::string& id) {
+inline bool isValidParcelId(const string& id) {
     if (id.size() < 6 || id.size() > 15) return false;
 
-    for (std::size_t i = 0; i < id.size(); i++) {
+    for (size_t i = 0; i < id.size(); i++) {
         char c = id[i];
         bool allowed = isUpperLetter(c) || isDigit(c) || c == '-';
         if (!allowed) return false;
@@ -33,20 +35,20 @@ inline bool isValidParcelId(const std::string& id) {
     return true;
 }
 
-inline bool isValidRecipientId(const std::string& id) {
+inline bool isValidRecipientId(const string& id) {
     if (id.size() != 8) return false;
     if (!isUpperLetter(id[0]) || !isUpperLetter(id[1])) return false;
-    for (std::size_t i = 2; i < 8; i++)
+    for (size_t i = 2; i < 8; i++)
         if (!isDigit(id[i])) return false;
     return true;
 }
 
-inline bool isValidName(const std::string& name) {
+inline bool isValidName(const string& name) {
     if (name.size() < 2 || name.size() > 60) return false;
     if (!isLetter(name.front())) return false;
     if (name.back() == ' ') return false;
 
-    for (std::size_t i = 0; i < name.size(); i++) {
+    for (size_t i = 0; i < name.size(); i++) {
         char c = name[i];
         bool allowed = isLetter(c) || c == ' ' || c == '\'' || c == '-' || c == '.' || c == '/';
         if (!allowed) return false;
@@ -54,12 +56,12 @@ inline bool isValidName(const std::string& name) {
     return true;
 }
 
-inline bool isValidCompany(const std::string& company) {
+inline bool isValidCompany(const string& company) {
     if (company.size() < 2 || company.size() > 40) return false;
     if (!isLetter(company.front()) && !isDigit(company.front())) return false;
     if (company.back() == ' ') return false;
 
-    for (std::size_t i = 0; i < company.size(); i++) {
+    for (size_t i = 0; i < company.size(); i++) {
         char c = company[i];
         bool allowed = isLetter(c) || isDigit(c) || c == ' ' || c == '&' || c == '.' || c == '-';
         if (!allowed) return false;
@@ -86,11 +88,13 @@ inline int daysInMonth(int year, int month) {
     return days[month - 1];
 }
 
-inline bool isValidDateTime(const std::string& s) {
-    if (s.size() != 16) return false;
+inline bool isValidDateTime(const string& s) {
+    if (s.size() != 16 && s.size() != 19) return false;
+    if (s.size() == 19 && (s[16] != ':' || !isDigit(s[17]) ||
+        !isDigit(s[18]) || (s[17] - '0') * 10 + s[18] - '0' > 59)) return false;
 
     // Check the shape first: DDDD-DD-DD DD:DD
-    for (std::size_t i = 0; i < s.size(); i++) {
+    for (size_t i = 0; i < 16; i++) {
         if (i == 4 || i == 7)       { if (s[i] != '-') return false; }
         else if (i == 10)           { if (s[i] != ' ') return false; }
         else if (i == 13)           { if (s[i] != ':') return false; }
@@ -111,7 +115,7 @@ inline bool isValidDateTime(const std::string& s) {
     return true;
 }
 
-inline bool validateParcel(const Parcel& p, std::string& error) {
+inline bool validateParcel(const Parcel& p, string& error) {
     error.clear();
 
     if (isBlank(p.parcelId)) {

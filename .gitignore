@@ -17,3 +17,6 @@ a.out
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# Scratch databases made by the Task 3 tests
+resource_tests_db/
