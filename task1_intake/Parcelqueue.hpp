@@ -2,45 +2,58 @@
 #define PARCEL_QUEUE_HPP
 
 #include <iostream>
-
-using namespace std;
 #include <string>
 #include <utility>
+
+using namespace std;
 
 class ParcelQueue {
 private:
     struct Node {
         string parcelId;
-        Node*       next;
+        Node* next;
+
+        // Create a node.
         explicit Node(const string& id) : parcelId(id), next(nullptr) {}
     };
 
-    Node* head;     // front of the queue (next to leave)
-    Node* tail;     // back of the queue (last to arrive)
-    int   count;
+    Node* head;
+    Node* tail;
+    int count;
 
 public:
+    // Exchange stored data with another collection.
     void swap(ParcelQueue& other) {
         std::swap(head, other.head);
         std::swap(tail, other.tail);
         std::swap(count, other.count);
     }
+
+    // Start with an empty parcel queue.
     ParcelQueue() : head(nullptr), tail(nullptr), count(0) {}
 
-    ~ParcelQueue() { clear(); }
+    // Release the stored nodes.
+    ~ParcelQueue() {
+        clear();
+    }
 
-    // A queue owns its nodes, so copying it would make two queues delete the
-    // same memory. Copying is switched off on purpose.
     ParcelQueue(const ParcelQueue&) = delete;
     ParcelQueue& operator=(const ParcelQueue&) = delete;
 
-    bool isEmpty() const { return head == nullptr; }
-    int  size()    const { return count; }
+    // Check whether the collection is empty.
+    bool isEmpty() const {
+        return head == nullptr;
+    }
 
-    // Add a parcel ID at the back. O(1)
+    // Get the number of stored items.
+    int size() const {
+        return count;
+    }
+
+    // Add an item at the back.
     void enqueue(const string& parcelId) {
         Node* node = new Node(parcelId);
-        if (tail == nullptr) {          // queue was empty
+        if (tail == nullptr) {
             head = tail = node;
         } else {
             tail->next = node;
@@ -49,66 +62,69 @@ public:
         count++;
     }
 
-    // Take the front parcel ID out and give it back in 'out'. O(1)
-    // Returns false (and changes nothing) if the queue is empty.
+    // Remove the item at the front.
     bool dequeue(string& out) {
-        if (head == nullptr) return false;
+        if (head == nullptr)
+            return false;
 
         Node* old = head;
         out = old->parcelId;
         head = head->next;
-        if (head == nullptr) tail = nullptr;   // queue just became empty
+        if (head == nullptr)
+            tail = nullptr;
         delete old;
         count--;
         return true;
     }
 
-    // Look at the front parcel ID without removing it. O(1)
-    // Returns false if the queue is empty.
+    // Read the next item without removing it.
     bool peek(string& out) const {
-        if (head == nullptr) return false;
+        if (head == nullptr)
+            return false;
         out = head->parcelId;
         return true;
     }
 
-    // Is this ID somewhere in the queue? O(n)
+    // Check whether an ID is stored.
     bool contains(const string& parcelId) const {
         for (Node* cur = head; cur != nullptr; cur = cur->next)
-            if (cur->parcelId == parcelId) return true;
+            if (cur->parcelId == parcelId)
+                return true;
         return false;
     }
 
-    // Remove one ID from ANYWHERE in the queue (front, middle or back). O(n)
-    // Needed when a pending parcel is cancelled or reported missing.
-    // Returns false if the ID is not in the queue.
+    // Remove a parcel ID from the queue.
     bool removeId(const string& parcelId) {
         Node* prev = nullptr;
-        Node* cur  = head;
+        Node* cur = head;
         while (cur != nullptr && cur->parcelId != parcelId) {
             prev = cur;
-            cur  = cur->next;
+            cur = cur->next;
         }
-        if (cur == nullptr) return false;       // not found
+        if (cur == nullptr)
+            return false;
 
-        if (prev == nullptr) head = cur->next;  // removing the front
-        else                 prev->next = cur->next;
+        if (prev == nullptr)
+            head = cur->next;
+        else
+            prev->next = cur->next;
 
-        if (cur == tail) tail = prev;           // removing the back: move tail
+        if (cur == tail)
+            tail = prev;
 
         delete cur;
         count--;
         return true;
     }
 
-    // Visit every ID from front to back WITHOUT removing anything.
-    // Example:  q.forEach([](const string& id) { cout << id << "\n"; });
+    // Visit each stored item.
     template <typename Func>
     void forEach(Func visit) const {
         for (Node* cur = head; cur != nullptr; cur = cur->next)
             visit(cur->parcelId);
     }
 
-    // Quick list of IDs (Part 5 prints full parcel details using forEach instead).
+    // Display the queue contents.
     void display(const string& title) const {
         cout << title << " (" << count << ")\n";
         if (head == nullptr) {
@@ -120,14 +136,14 @@ public:
             cout << "  " << position++ << ". " << cur->parcelId << "\n";
     }
 
-    // Remove everything.
+    // Remove all stored nodes.
     void clear() {
         while (head != nullptr) {
             Node* next = head->next;
             delete head;
             head = next;
         }
-        tail  = nullptr;
+        tail = nullptr;
         count = 0;
     }
 };

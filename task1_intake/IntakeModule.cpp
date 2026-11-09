@@ -21,141 +21,150 @@ static const char* COMPANY_RULE =
 static const char* DATE_RULE =
     "Arrival date and time must be a real date in the format YYYY-MM-DD HH:MM (example: 2026-11-05 09:30).";
 
+// Read and trim user input.
 static bool readLine(const string& prompt, string& out) {
     cout << prompt;
-    if (!getline(cin, out)) return false;
+    if (!getline(cin, out))
+        return false;
     out = trim(out);
     return true;
 }
 
-// Turn "3" into the number 3. Anything else (blank, letters, too long) is rejected.
+// Read a numeric menu choice.
 static bool parseChoice(const string& text, int& choice) {
-    if (text.empty() || text.size() > 3) return false;
+    if (text.empty() || text.size() > 3)
+        return false;
     for (size_t i = 0; i < text.size(); i++)
-        if (!isDigit(text[i])) return false;
+        if (!isDigit(text[i]))
+            return false;
     choice = stoi(text);
     return true;
 }
 
-// Ask a yes/no question until the answer is y or n.
-// Returns false if the input ended. 'answer' is true for yes.
+// Read a yes or no answer.
 static bool askYesNo(const string& prompt, bool& answer) {
     string line;
     while (true) {
-        if (!readLine(prompt, line)) return false;
-        if (line == "y" || line == "Y" || line == "yes" || line == "Yes") { answer = true;  return true; }
-        if (line == "n" || line == "N" || line == "no"  || line == "No")  { answer = false; return true; }
+        if (!readLine(prompt, line))
+            return false;
+        if (line == "y" || line == "Y" || line == "yes" || line == "Yes") {
+            answer = true;
+            return true;
+        }
+        if (line == "n" || line == "N" || line == "no" || line == "No") {
+            answer = false;
+            return true;
+        }
         cout << "  Please enter y or n.\n";
     }
 }
 
-// Each returns "" if the text is fine, otherwise a message. Used by the questions that
-// ask for a value (registration and update).
+// Explain an invalid recipient ID.
 static string problemWithRecipientId(const string& s) {
-    if (s.empty())              return "Recipient ID is required.";
-    if (!isValidRecipientId(s)) return RECIPIENT_ID_RULE;
+    if (s.empty())
+        return "Recipient ID is required.";
+    if (!isValidRecipientId(s))
+        return RECIPIENT_ID_RULE;
     return "";
 }
 
+// Explain an invalid recipient name.
 static string problemWithName(const string& s) {
-    if (s.empty())        return "Recipient name is required.";
-    if (!isValidName(s))  return NAME_RULE;
+    if (s.empty())
+        return "Recipient name is required.";
+    if (!isValidName(s))
+        return NAME_RULE;
     return "";
 }
 
+// Explain an invalid company name.
 static string problemWithCompany(const string& s) {
-    if (s.empty())           return "Delivery company is required.";
-    if (!isValidCompany(s))  return COMPANY_RULE;
+    if (s.empty())
+        return "Delivery company is required.";
+    if (!isValidCompany(s))
+        return COMPANY_RULE;
     return "";
 }
 
-// Cut text to fit a table column, ending in ".." if it was shortened.
+// Shorten text to fit a table column.
 static string fit(const string& text, size_t width) {
-    if (text.size() <= width) return text;
+    if (text.size() <= width)
+        return text;
     return text.substr(0, width - 2) + "..";
 }
 
+// Get a short parcel type name.
 static string shortType(ParcelType t) {
     switch (t) {
-        case STANDARD_PARCEL:         return "Standard";
-        case LARGE_PARCEL:            return "Large";
-        case FRAGILE_PARCEL:          return "Fragile";
-        case DOCUMENT:                return "Document";
-        case SPECIAL_HANDLING_PARCEL: return "Special";
-        default:                      return "Unknown";
+        case STANDARD_PARCEL:
+            return "Standard";
+        case LARGE_PARCEL:
+            return "Large";
+        case FRAGILE_PARCEL:
+            return "Fragile";
+        case DOCUMENT:
+            return "Document";
+        case SPECIAL_HANDLING_PARCEL:
+            return "Special";
+        default:
+            return "Unknown";
     }
 }
 
-// ---------- table printing ----------
+// Print the parcel table headings.
 static void printTableHeader() {
-    cout << left
-         << setw(4)  << "No."
-         << setw(16) << "Parcel ID"
-         << setw(10) << "Recip. ID"
-         << setw(19) << "Name"
-         << setw(15) << "Company"
-         << setw(10) << "Type"
-         << setw(17) << "Arrived"
+    cout << left << setw(4) << "No." << setw(16) << "Parcel ID" << setw(10) << "Recip. ID"
+         << setw(19) << "Name" << setw(15) << "Company" << setw(10) << "Type" << setw(17)
+         << "Arrived"
          << "Status" << "\n";
     cout << string(111, '-') << "\n";
 }
 
+// Print one parcel row.
 static void printTableRow(int number, const Parcel& p) {
-    cout << left
-         << setw(4)  << number
-         << setw(16) << fit(p.parcelId, 15)
-         << setw(10) << fit(p.recipientId, 9)
-         << setw(19) << fit(p.recipientName, 18)
-         << setw(15) << fit(p.deliveryCompany, 14)
-         << setw(10) << fit(shortType(p.parcelType), 9)
-         << setw(17) << fit(p.arrivalDateTime, 16)
-         << statusToString(p.status) << "\n";
+    cout << left << setw(4) << number << setw(16) << fit(p.parcelId, 15) << setw(10)
+         << fit(p.recipientId, 9) << setw(19) << fit(p.recipientName, 18) << setw(15)
+         << fit(p.deliveryCompany, 14) << setw(10) << fit(shortType(p.parcelType), 9) << setw(17)
+         << fit(p.arrivalDateTime, 16) << statusToString(p.status) << "\n";
 }
 
-// ================================================================
-// Core operations
-// ================================================================
-
+// Validate and register a parcel.
 IntakeModule::RegisterResult IntakeModule::registerParcel(const Parcel& input, string& message) {
     Parcel p = input;
 
-    // 1. Missing or invalid information
-    if (!validateParcel(p, message)) return REGISTER_INVALID;
+    if (!validateParcel(p, message))
+        return REGISTER_INVALID;
+    if (p.arrivalDateTime > currentDateTime()) {
+        message = "Arrival date/time cannot be in the future.";
+        return REGISTER_INVALID;
+    }
 
-    // 2. A newly registered parcel waits in the pending queue, so its status is Pending
     p.status = PENDING;
 
-    // 3. Duplicate Parcel ID (the BST refuses it)
     if (!registry.insert(p)) {
         message = "Parcel ID " + p.parcelId + " is already registered.";
         return REGISTER_DUPLICATE;
     }
 
-    // 4. Join the back of the pending queue
     pending.enqueue(p.parcelId);
     saveDatabase();
 
-    // 5. Remember it on the undo stack, so this registration can be undone
     UndoRecord undo;
     undo.action = UNDO_REGISTERED;
     undo.parcel = p;
     undoStack.push(undo);
 
-    message = "Parcel " + p.parcelId + " registered and added to the pending queue (position "
-              + to_string(pending.size()) + ").";
+    message = "Parcel " + p.parcelId + " registered and added to the pending queue (position " +
+              to_string(pending.size()) + ").";
     return REGISTER_OK;
 }
 
+// Find a parcel by ID.
 Parcel* IntakeModule::findParcel(const string& parcelId) {
     return registry.search(parcelId);
 }
 
-// ================================================================
-// Status changes
-// ================================================================
-
-// Would the status rules allow this change? Only checks; changes nothing.
-// If not, 'message' says why.
+// Check whether a parcel status change is allowed.
 bool IntakeModule::checkTransition(const Parcel& p, ParcelStatus to, string& message) const {
     ParcelStatus from = p.status;
 
@@ -164,35 +173,39 @@ bool IntakeModule::checkTransition(const Parcel& p, ParcelStatus to, string& mes
         return false;
     }
     if (isTerminalStatus(from)) {
-        message = "Parcel " + p.parcelId + " is already " + statusToString(from)
-                  + ", so its status cannot be changed.";
+        message = "Parcel " + p.parcelId + " is already " + statusToString(from) +
+                  ", so its status cannot be changed.";
         return false;
     }
     if (!isTransitionAllowed(from, to)) {
-        message = "A parcel cannot change from " + statusToString(from) + " to "
-                  + statusToString(to) + ".";
+        message = "A parcel cannot change from " + statusToString(from) + " to " +
+                  statusToString(to) + ".";
         return false;
     }
     return true;
 }
 
-// Checks the rules and sets the status. Does not touch any queue.
+// Check and apply a status change.
 bool IntakeModule::changeStatus(Parcel& p, ParcelStatus to, string& message) {
     ParcelStatus from = p.status;
-    if (!checkTransition(p, to, message)) return false;
+    if (!checkTransition(p, to, message))
+        return false;
 
     p.status = to;
-    message = "Status of " + p.parcelId + " changed from " + statusToString(from)
-              + " to " + statusToString(to) + ".";
+    message = "Status of " + p.parcelId + " changed from " + statusToString(from) + " to " +
+              statusToString(to) + ".";
     return true;
 }
 
+// Remove a parcel from every route queue.
 void IntakeModule::removeFromAllLanes(const string& parcelId) {
     for (int i = 0; i < PARCEL_ROUTE_COUNT; i++)
         lanes[i].removeId(parcelId);
 }
 
-bool IntakeModule::updateParcelStatus(const string& parcelId, ParcelStatus newStatus, string& message) {
+// Change a parcel's status and update its queues.
+bool IntakeModule::updateParcelStatus(const string& parcelId, ParcelStatus newStatus,
+                                      string& message) {
     if (activeService && activeService(parcelId)) {
         message = "Parcel has an active service. Complete or cancel it in Task 2 first.";
         return false;
@@ -208,52 +221,53 @@ bool IntakeModule::updateParcelStatus(const string& parcelId, ParcelStatus newSt
         message = "Use Process next pending parcel so a route is assigned.";
         return false;
     }
-    if (!changeStatus(*p, newStatus, message)) return false;
+    if (!changeStatus(*p, newStatus, message))
+        return false;
 
-    // Keep the queues in step with the new status.
     if (oldStatus == PENDING)
-        pending.removeId(parcelId);                       // no longer waiting to be processed
+        pending.removeId(parcelId);
 
-    if (isTerminalStatus(newStatus)) {                    // finished: leaves every queue
+    if (isTerminalStatus(newStatus)) {
         pending.removeId(parcelId);
         removeFromAllLanes(parcelId);
-    } else if (newStatus == PENDING) {                    // back to waiting (e.g. released from hold)
+    } else if (newStatus == PENDING) {
         removeFromAllLanes(parcelId);
-        if (!pending.contains(parcelId)) pending.enqueue(parcelId);
-    } else if (newStatus == ON_HOLD) {                    // waits in the Hold queue
+        if (!pending.contains(parcelId))
+            pending.enqueue(parcelId);
+    } else if (newStatus == ON_HOLD) {
         removeFromAllLanes(parcelId);
         lanes[ROUTE_HOLD].enqueue(parcelId);
     } else if (newStatus == READY_FOR_COLLECTION || newStatus == OUT_FOR_DELIVERY) {
         removeFromAllLanes(parcelId);
-        lanes[newStatus == READY_FOR_COLLECTION ? ROUTE_COLLECTION : ROUTE_DELIVERY].enqueue(parcelId);
+        lanes[newStatus == READY_FOR_COLLECTION ? ROUTE_COLLECTION : ROUTE_DELIVERY].enqueue(
+            parcelId);
     }
     saveDatabase();
     return true;
 }
 
+// Change a parcel's status and update its queues.
 bool IntakeModule::updateParcelStatus(const string& parcelId, ParcelStatus newStatus) {
     string ignored;
     return updateParcelStatus(parcelId, newStatus, ignored);
 }
 
-// ================================================================
-// Updating details, removing records, counting
-// ================================================================
-
-// Details can be edited only before a parcel is routed (Received, Pending, On Hold).
-// After that, Task 2 and Task 3 have already used them.
+// Check whether parcel details can be edited.
 bool IntakeModule::checkEditable(const Parcel& p, string& message) const {
-    if (isEditableStatus(p.status)) return true;
+    if (isEditableStatus(p.status))
+        return true;
 
     if (isTerminalStatus(p.status))
-        message = "Parcel " + p.parcelId + " is already " + statusToString(p.status)
-                  + ", so its details cannot be changed.";
+        message = "Parcel " + p.parcelId + " is already " + statusToString(p.status) +
+                  ", so its details cannot be changed.";
     else
-        message = "Parcel " + p.parcelId + " has already been processed (" + statusToString(p.status)
-                  + "), so its details are locked. Use 'Change parcel status' instead.";
+        message = "Parcel " + p.parcelId + " has already been processed (" +
+                  statusToString(p.status) +
+                  "), so its details are locked. Use 'Change parcel status' instead.";
     return false;
 }
 
+// Validate and save changes to parcel details.
 bool IntakeModule::updateParcelDetails(const Parcel& updated, string& message) {
     if (activeService && activeService(updated.parcelId)) {
         message = "Parcel details are locked by an active service.";
@@ -264,20 +278,24 @@ bool IntakeModule::updateParcelDetails(const Parcel& updated, string& message) {
         message = "Parcel " + updated.parcelId + " not found.";
         return false;
     }
-    if (!checkEditable(*stored, message)) return false;
+    if (!checkEditable(*stored, message))
+        return false;
     if (referencedByService && referencedByService(updated.parcelId) &&
         updated.arrivalDateTime != stored->arrivalDateTime) {
         message = "Arrival time is locked because this parcel has service history.";
         return false;
     }
 
-    // The status is not part of the details: it can only change through the status rules.
     Parcel candidate = updated;
     candidate.status = stored->status;
 
-    if (!validateParcel(candidate, message)) return false;      // the stored record stays as it was
+    if (!validateParcel(candidate, message))
+        return false;
+    if (candidate.arrivalDateTime > currentDateTime()) {
+        message = "Arrival date/time cannot be in the future.";
+        return false;
+    }
 
-    // Remember the details as they are before this edit, so it can be undone.
     UndoRecord undo;
     undo.action = UNDO_DETAILS_UPDATED;
     undo.parcel = *stored;
@@ -289,16 +307,19 @@ bool IntakeModule::updateParcelDetails(const Parcel& updated, string& message) {
     return true;
 }
 
-// Only finished parcels can be removed, so an active parcel is never lost by accident.
+// Check whether a parcel can be removed.
 bool IntakeModule::checkRemovable(const Parcel& p, string& message) const {
-    if (isTerminalStatus(p.status)) return true;
+    if (isTerminalStatus(p.status))
+        return true;
 
-    message = "Parcel " + p.parcelId + " is " + statusToString(p.status)
-              + ". Only finished parcels (Collected, Returned, Cancelled or Missing) can be removed; "
-              + "cancel it first if it should not be processed.";
+    message =
+        "Parcel " + p.parcelId + " is " + statusToString(p.status) +
+        ". Only finished parcels (Collected, Returned, Cancelled or Missing) can be removed; " +
+        "cancel it first if it should not be processed.";
     return false;
 }
 
+// Remove a parcel that has no service references.
 bool IntakeModule::removeParcel(const string& parcelId, string& message) {
     if (referencedByService && referencedByService(parcelId)) {
         message = "Parcel is referenced by service history and cannot be deleted.";
@@ -309,9 +330,9 @@ bool IntakeModule::removeParcel(const string& parcelId, string& message) {
         message = "Parcel " + parcelId + " not found.";
         return false;
     }
-    if (!checkRemovable(*p, message)) return false;
+    if (!checkRemovable(*p, message))
+        return false;
 
-    // A finished parcel is already out of every queue; this is just a safety net.
     pending.removeId(parcelId);
     removeFromAllLanes(parcelId);
 
@@ -321,8 +342,7 @@ bool IntakeModule::removeParcel(const string& parcelId, string& message) {
     return true;
 }
 
-// Undo the most recent registration or details update. The undo stack is last in,
-// first out, so the newest change is always the first one undone.
+// Undo the latest registration or detail edit.
 bool IntakeModule::undoLastChange(string& message) {
     UndoRecord record;
     if (!undoStack.pop(record)) {
@@ -332,8 +352,6 @@ bool IntakeModule::undoLastChange(string& message) {
     const string id = record.parcel.parcelId;
     Parcel* current = registry.search(id);
 
-    // The record is taken off the stack either way, so one change that can no longer be
-    // undone never blocks the older changes below it.
     if (current == nullptr) {
         message = "Cannot undo: parcel " + id + " no longer exists. Nothing was changed.";
         return false;
@@ -344,10 +362,10 @@ bool IntakeModule::undoLastChange(string& message) {
     }
 
     if (record.action == UNDO_REGISTERED) {
-        // Only a parcel that is still waiting in the pending queue can be un-registered.
+
         if (current->status != PENDING) {
-            message = "Cannot undo the registration of " + id + ": it is now "
-                      + statusToString(current->status) + ". Nothing was changed.";
+            message = "Cannot undo the registration of " + id + ": it is now " +
+                      statusToString(current->status) + ". Nothing was changed.";
             return false;
         }
         pending.removeId(id);
@@ -357,7 +375,6 @@ bool IntakeModule::undoLastChange(string& message) {
         return true;
     }
 
-    // UNDO_DETAILS_UPDATED: put the old details back, keeping the current status.
     string problem;
     if (!checkEditable(*current, problem)) {
         message = "Cannot undo the update of " + id + ": " + problem + " Nothing was changed.";
@@ -375,59 +392,73 @@ bool IntakeModule::undoLastChange(string& message) {
     return true;
 }
 
+// Count parcels with the selected status.
 int IntakeModule::statusCount(ParcelStatus status) const {
     int count = 0;
     registry.forEach([&](const Parcel& p) {
-        if (p.status == status) count++;
+        if (p.status == status)
+            count++;
     });
     return count;
 }
 
-// ================================================================
-// Processing and the route queues
-// ================================================================
-
+// Process the next pending parcel.
 ProcessOutcome IntakeModule::processNext(const string& now) {
     ProcessOutcome outcome;
     string id;
+    if (!isValidDateTime(now)) {
+        outcome.message = "Invalid processing date/time.";
+        return outcome;
+    }
+    const string processingTime = now.size() == 16 ? now + ":00" : now;
 
-    // Take parcels from the front of the pending queue until one can be processed.
     while (true) {
-        if (!pending.dequeue(id)) {
+        if (!pending.peek(id)) {
             outcome.message = "No pending parcels to process.";
             return outcome;
         }
 
         Parcel* p = registry.search(id);
-        if (p == nullptr || p->status != PENDING) continue;     // stale entry: skip it
+        if (p && p->status == PENDING && p->arrivalDateTime > processingTime) {
+            outcome.message = "Parcel " + id +
+                              " has a future arrival time. Correct its details before processing.";
+            return outcome;
+        }
+        pending.dequeue(id);
+        if (p == nullptr || p->status != PENDING)
+            continue;
 
         string ignored;
-        changeStatus(*p, PROCESSING, ignored);                  // Pending -> Processing
+        changeStatus(*p, PROCESSING, ignored);
 
         outcome.parcelId = id;
-        outcome.route    = classifyParcel(*p, now, outcome.reason);
+        outcome.route = classifyParcel(*p, now, outcome.reason);
 
-        // Collection parcels are ready straight away; Delivery, Special Handling and
-        // Return stay "Processing" until Task 2 / Task 3 pick them up.
-        if (outcome.route == ROUTE_COLLECTION)  changeStatus(*p, READY_FOR_COLLECTION, ignored);
-        else if (outcome.route == ROUTE_HOLD)   changeStatus(*p, ON_HOLD, ignored);
+        if (outcome.route == ROUTE_COLLECTION)
+            changeStatus(*p, READY_FOR_COLLECTION, ignored);
+        else if (outcome.route == ROUTE_HOLD)
+            changeStatus(*p, ON_HOLD, ignored);
 
         lanes[outcome.route].enqueue(id);
         saveDatabase();
 
-        outcome.processed   = true;
+        outcome.processed = true;
         outcome.finalStatus = p->status;
-        outcome.message     = "Parcel " + id + " processed and sent to " + routeToString(outcome.route) + ".";
+        outcome.message =
+            "Parcel " + id + " processed and sent to " + routeToString(outcome.route) + ".";
         return outcome;
     }
 }
 
+// Process the next pending parcel.
 ProcessOutcome IntakeModule::processNext() {
     return processNext(currentDateTime());
 }
 
+// Remove and return the first parcel in a route.
 Parcel* IntakeModule::takeFromLane(ParcelRoute route) {
-    if (route < 0 || route >= PARCEL_ROUTE_COUNT) return nullptr;
+    if (route < 0 || route >= PARCEL_ROUTE_COUNT)
+        return nullptr;
 
     string id;
     while (lanes[route].dequeue(id)) {
@@ -440,20 +471,21 @@ Parcel* IntakeModule::takeFromLane(ParcelRoute route) {
     return nullptr;
 }
 
+// Count parcels waiting in a route.
 int IntakeModule::laneCount(ParcelRoute route) const {
-    if (route < 0 || route >= PARCEL_ROUTE_COUNT) return 0;
+    if (route < 0 || route >= PARCEL_ROUTE_COUNT)
+        return 0;
     return lanes[route].size();
 }
 
+// Read the first parcel in a route.
 bool IntakeModule::peekLane(ParcelRoute route, string& parcelId) const {
-    if (route < 0 || route >= PARCEL_ROUTE_COUNT) return false;
+    if (route < 0 || route >= PARCEL_ROUTE_COUNT)
+        return false;
     return lanes[route].peek(parcelId);
 }
 
-// ================================================================
-// Display
-// ================================================================
-
+// Display records waiting to be processed.
 void IntakeModule::displayPending() const {
     cout << "\n=== Pending Parcels (waiting to be processed) ===\n";
     if (pending.isEmpty()) {
@@ -466,12 +498,15 @@ void IntakeModule::displayPending() const {
     pending.forEach([&](const string& id) {
         number++;
         const Parcel* p = registry.search(id);
-        if (p != nullptr) printTableRow(number, *p);
-        else              cout << left << setw(4) << number << id << "  (record not found)\n";
+        if (p != nullptr)
+            printTableRow(number, *p);
+        else
+            cout << left << setw(4) << number << id << "  (record not found)\n";
     });
     cout << pending.size() << " parcel(s) pending. No. 1 is processed first.\n";
 }
 
+// Display parcels in ID order.
 void IntakeModule::displayAllParcels() const {
     cout << "\n=== All Registered Parcels (sorted by Parcel ID) ===\n";
     if (registry.isEmpty()) {
@@ -488,15 +523,16 @@ void IntakeModule::displayAllParcels() const {
     cout << "Total: " << registry.size() << " parcel(s).\n";
 }
 
+// Display the parcels waiting in each route.
 void IntakeModule::displayRouteQueues() const {
     cout << "\n=== Route Queues (waiting for the next stage) ===\n";
 
-    const int MAX_SHOWN = 8;           // keep each line short when a queue is long
+    const int MAX_SHOWN = 8;
     for (int r = 0; r < PARCEL_ROUTE_COUNT; r++) {
         const ParcelQueue& lane = lanes[r];
 
-        cout << left << setw(18) << routeToString(static_cast<ParcelRoute>(r))
-             << "(" << lane.size() << "): ";
+        cout << left << setw(18) << routeToString(static_cast<ParcelRoute>(r)) << "(" << lane.size()
+             << "): ";
 
         if (lane.isEmpty()) {
             cout << "-\n";
@@ -506,16 +542,19 @@ void IntakeModule::displayRouteQueues() const {
         int shown = 0;
         lane.forEach([&](const string& id) {
             if (shown < MAX_SHOWN) {
-                if (shown > 0) cout << ", ";
+                if (shown > 0)
+                    cout << ", ";
                 cout << id;
             }
             shown++;
         });
-        if (shown > MAX_SHOWN) cout << ", ... and " << (shown - MAX_SHOWN) << " more";
+        if (shown > MAX_SHOWN)
+            cout << ", ... and " << (shown - MAX_SHOWN) << " more";
         cout << "\n";
     }
 }
 
+// Display parcels with the selected status.
 void IntakeModule::displayByStatus(ParcelStatus status) const {
     cout << "\n=== Parcels with status: " << statusToString(status) << " ===\n";
 
@@ -528,13 +567,15 @@ void IntakeModule::displayByStatus(ParcelStatus status) const {
     printTableHeader();
     int number = 0;
     registry.forEach([&](const Parcel& p) {
-        if (p.status != status) return;
+        if (p.status != status)
+            return;
         number++;
         printTableRow(number, p);
     });
     cout << total << " parcel(s).\n";
 }
 
+// Find and display a parcel.
 void IntakeModule::showParcel(const string& parcelId) const {
     if (parcelId.empty()) {
         cout << "Parcel ID is required.\n";
@@ -558,10 +599,7 @@ void IntakeModule::showParcel(const string& parcelId) const {
     printParcel(*p);
 }
 
-// ================================================================
-// Registration (asks the questions one at a time)
-// ================================================================
-
+// Ask for the new parcel's details.
 void IntakeModule::registerParcelInteractive() {
     cout << "\n=== Register a New Parcel ===\n";
     cout << "(Enter 0 at any question to cancel.)\n";
@@ -569,11 +607,11 @@ void IntakeModule::registerParcelInteractive() {
     Parcel p;
     string line;
 
-    // Asks until the answer passes 'check' (which returns "" when fine, else a message).
-    // Returns false if the user typed 0 or the input ended.
-    auto ask = [&](const string& prompt, const function<string(const string&)>& check, string& target) -> bool {
+    auto ask = [&](const string& prompt, const function<string(const string&)>& check,
+                   string& target) -> bool {
         while (true) {
-            if (!readLine(prompt, line) || line == "0") return false;
+            if (!readLine(prompt, line) || line == "0")
+                return false;
             string problem = check(line);
             if (problem.empty()) {
                 target = line;
@@ -583,28 +621,31 @@ void IntakeModule::registerParcelInteractive() {
         }
     };
 
-    // Parcel ID: must look right AND not already be registered
-    bool ok = ask("Parcel ID (courier tracking number): ",
+    bool ok = ask(
+        "Parcel ID (courier tracking number): ",
         [this](const string& s) -> string {
-            if (s.empty())              return "Parcel ID is required.";
-            if (!isValidParcelId(s))    return PARCEL_ID_RULE;
-            if (registry.contains(s))   return "Parcel ID " + s + " is already registered. Enter a different ID.";
+            if (s.empty())
+                return "Parcel ID is required.";
+            if (!isValidParcelId(s))
+                return PARCEL_ID_RULE;
+            if (registry.contains(s))
+                return "Parcel ID " + s + " is already registered. Enter a different ID.";
             return "";
-        }, p.parcelId);
+        },
+        p.parcelId);
 
-    // Recipient ID, name and delivery company
     ok = ok && ask("Recipient ID (e.g. TP077828): ", problemWithRecipientId, p.recipientId);
-    ok = ok && ask("Recipient name: ",               problemWithName,        p.recipientName);
-    ok = ok && ask("Delivery company: ",             problemWithCompany,     p.deliveryCompany);
+    ok = ok && ask("Recipient name: ", problemWithName, p.recipientName);
+    ok = ok && ask("Delivery company: ", problemWithCompany, p.deliveryCompany);
 
-    // Parcel type (a numbered list)
     if (ok) {
         cout << "Parcel type:\n";
         for (int i = 0; i < PARCEL_TYPE_COUNT; i++)
             cout << "  " << (i + 1) << ". " << typeToString(static_cast<ParcelType>(i)) << "\n";
 
         while (true) {
-            if (!readLine("Choose a type (1-" + to_string(PARCEL_TYPE_COUNT) + "): ", line) || line == "0") {
+            if (!readLine("Choose a type (1-" + to_string(PARCEL_TYPE_COUNT) + "): ", line) ||
+                line == "0") {
                 ok = false;
                 break;
             }
@@ -617,10 +658,11 @@ void IntakeModule::registerParcelInteractive() {
         }
     }
 
-    // Arrival date and time (Enter = now)
     if (ok) {
         while (true) {
-            if (!readLine("Arrival date and time (YYYY-MM-DD HH:MM, or press Enter for now): ", line) || line == "0") {
+            if (!readLine("Arrival date and time (YYYY-MM-DD HH:MM, or press Enter for now): ",
+                          line) ||
+                line == "0") {
                 ok = false;
                 break;
             }
@@ -629,18 +671,18 @@ void IntakeModule::registerParcelInteractive() {
                 cout << "  Using " << p.arrivalDateTime << "\n";
                 break;
             }
-            if (isValidDateTime(line)) {
+            if (isValidDateTime(line) && line <= currentDateTime()) {
                 p.arrivalDateTime = line;
                 break;
             }
-            cout << "  " << DATE_RULE << "\n";
+            cout << "  " << DATE_RULE << " Arrival cannot be in the future.\n";
         }
     }
 
-    // Did the recipient ask for campus delivery?
     if (ok) {
         while (true) {
-            if (!readLine("Has the recipient requested campus delivery? (y/n): ", line) || line == "0") {
+            if (!readLine("Has the recipient requested campus delivery? (y/n): ", line) ||
+                line == "0") {
                 ok = false;
                 break;
             }
@@ -670,19 +712,21 @@ void IntakeModule::registerParcelInteractive() {
     }
 }
 
-// ================================================================
-// Screens that work on an existing parcel (update, status, remove, view by status)
-// ================================================================
-
-// Ask for a Parcel ID until it belongs to a registered parcel.
-// Returns false if the user typed 0 or the input ended.
+// Ask for a registered parcel ID.
 bool IntakeModule::askExistingParcel(string& parcelId) const {
     string line;
     while (true) {
-        if (!readLine("Parcel ID (0 to cancel): ", line) || line == "0") return false;
+        if (!readLine("Parcel ID (0 to cancel): ", line) || line == "0")
+            return false;
 
-        if (line.empty())           { cout << "  Parcel ID is required.\n";              continue; }
-        if (!isValidParcelId(line)) { cout << "  " << PARCEL_ID_RULE << "\n";            continue; }
+        if (line.empty()) {
+            cout << "  Parcel ID is required.\n";
+            continue;
+        }
+        if (!isValidParcelId(line)) {
+            cout << "  " << PARCEL_ID_RULE << "\n";
+            continue;
+        }
         if (registry.search(line) == nullptr) {
             cout << "  No parcel found with ID " << line << ".\n";
             continue;
@@ -692,6 +736,7 @@ bool IntakeModule::askExistingParcel(string& parcelId) const {
     }
 }
 
+// Ask for changes to a parcel's details.
 void IntakeModule::updateDetailsInteractive() {
     cout << "\n=== Update Parcel Details ===\n";
     if (registry.isEmpty()) {
@@ -720,34 +765,46 @@ void IntakeModule::updateDetailsInteractive() {
     string line;
     bool cancelled = false;
 
-    // A text question: Enter keeps the old value, otherwise the answer must pass 'check'.
-    auto askText = [&](const string& prompt, const function<string(const string&)>& check, string& target) {
+    auto askText = [&](const string& prompt, const function<string(const string&)>& check,
+                       string& target) {
         while (!cancelled) {
-            if (!readLine(prompt, line) || line == "0") { cancelled = true; return; }
-            if (line.empty()) return;
+            if (!readLine(prompt, line) || line == "0") {
+                cancelled = true;
+                return;
+            }
+            if (line.empty())
+                return;
             string error = check(line);
-            if (error.empty()) { target = line; return; }
+            if (error.empty()) {
+                target = line;
+                return;
+            }
             cout << "  " << error << "\n";
         }
     };
 
-    askText("Recipient ID [" + stored->recipientId + "]: ",   problemWithRecipientId, edited.recipientId);
-    askText("Recipient name [" + stored->recipientName + "]: ", problemWithName,       edited.recipientName);
-    askText("Delivery company [" + stored->deliveryCompany + "]: ", problemWithCompany, edited.deliveryCompany);
+    askText("Recipient ID [" + stored->recipientId + "]: ", problemWithRecipientId,
+            edited.recipientId);
+    askText("Recipient name [" + stored->recipientName + "]: ", problemWithName,
+            edited.recipientName);
+    askText("Delivery company [" + stored->deliveryCompany + "]: ", problemWithCompany,
+            edited.deliveryCompany);
 
-    // Parcel type
     if (!cancelled) {
         cout << "Parcel type:\n";
         for (int i = 0; i < PARCEL_TYPE_COUNT; i++)
             cout << "  " << (i + 1) << ". " << typeToString(static_cast<ParcelType>(i)) << "\n";
 
         while (!cancelled) {
-            if (!readLine("Parcel type [" + typeToString(stored->parcelType) + "] (1-"
-                          + to_string(PARCEL_TYPE_COUNT) + "): ", line) || line == "0") {
+            if (!readLine("Parcel type [" + typeToString(stored->parcelType) + "] (1-" +
+                              to_string(PARCEL_TYPE_COUNT) + "): ",
+                          line) ||
+                line == "0") {
                 cancelled = true;
                 break;
             }
-            if (line.empty()) break;
+            if (line.empty())
+                break;
             int choice = 0;
             if (parseChoice(line, choice) && isValidTypeChoice(choice)) {
                 edited.parcelType = static_cast<ParcelType>(choice - 1);
@@ -757,30 +814,39 @@ void IntakeModule::updateDetailsInteractive() {
         }
     }
 
-    // Arrival date and time
     while (!cancelled) {
-        if (!readLine("Arrival [" + stored->arrivalDateTime + "] (YYYY-MM-DD HH:MM): ", line) || line == "0") {
+        if (!readLine("Arrival [" + stored->arrivalDateTime + "] (YYYY-MM-DD HH:MM): ", line) ||
+            line == "0") {
             cancelled = true;
             break;
         }
-        if (line.empty()) break;
-        if (isValidDateTime(line)) {
+        if (line.empty())
+            break;
+        if (isValidDateTime(line) && line <= currentDateTime()) {
             edited.arrivalDateTime = line;
             break;
         }
-        cout << "  " << DATE_RULE << "\n";
+        cout << "  " << DATE_RULE << " Arrival cannot be in the future.\n";
     }
 
-    // Campus delivery requested
     while (!cancelled) {
-        if (!readLine(string("Campus delivery requested [") + (stored->deliveryRequested ? "Yes" : "No")
-                      + "] (y/n): ", line) || line == "0") {
+        if (!readLine(string("Campus delivery requested [") +
+                          (stored->deliveryRequested ? "Yes" : "No") + "] (y/n): ",
+                      line) ||
+            line == "0") {
             cancelled = true;
             break;
         }
-        if (line.empty()) break;
-        if (line == "y" || line == "Y" || line == "yes" || line == "Yes") { edited.deliveryRequested = true;  break; }
-        if (line == "n" || line == "N" || line == "no"  || line == "No")  { edited.deliveryRequested = false; break; }
+        if (line.empty())
+            break;
+        if (line == "y" || line == "Y" || line == "yes" || line == "Yes") {
+            edited.deliveryRequested = true;
+            break;
+        }
+        if (line == "n" || line == "N" || line == "no" || line == "No") {
+            edited.deliveryRequested = false;
+            break;
+        }
         cout << "  Please enter y or n.\n";
     }
 
@@ -789,12 +855,12 @@ void IntakeModule::updateDetailsInteractive() {
         return;
     }
 
-    bool same = edited.recipientId == stored->recipientId
-             && edited.recipientName == stored->recipientName
-             && edited.deliveryCompany == stored->deliveryCompany
-             && edited.parcelType == stored->parcelType
-             && edited.arrivalDateTime == stored->arrivalDateTime
-             && edited.deliveryRequested == stored->deliveryRequested;
+    bool same = edited.recipientId == stored->recipientId &&
+                edited.recipientName == stored->recipientName &&
+                edited.deliveryCompany == stored->deliveryCompany &&
+                edited.parcelType == stored->parcelType &&
+                edited.arrivalDateTime == stored->arrivalDateTime &&
+                edited.deliveryRequested == stored->deliveryRequested;
     if (same) {
         cout << "No changes were made.\n";
         return;
@@ -809,14 +875,18 @@ void IntakeModule::updateDetailsInteractive() {
     }
 }
 
-// forcedTarget: a ParcelStatus to apply (used by Cancel and Report Missing), or -1 to
-// let staff choose from the statuses allowed next.
+// Ask for a parcel status change.
 void IntakeModule::changeStatusInteractive(int forcedTarget) {
-    if (forcedTarget == CANCELLED)       cout << "\n=== Cancel a Parcel ===\n";
-    else if (forcedTarget == MISSING)    cout << "\n=== Report a Parcel Missing ===\n";
-    else if (forcedTarget == ON_HOLD)    cout << "\n=== Place a Parcel on Hold ===\n";
-    else if (forcedTarget == PENDING)    cout << "\n=== Release a Parcel from Hold ===\n";
-    else                                 cout << "\n=== Change Parcel Status ===\n";
+    if (forcedTarget == CANCELLED)
+        cout << "\n=== Cancel a Parcel ===\n";
+    else if (forcedTarget == MISSING)
+        cout << "\n=== Report a Parcel Missing ===\n";
+    else if (forcedTarget == ON_HOLD)
+        cout << "\n=== Place a Parcel on Hold ===\n";
+    else if (forcedTarget == PENDING)
+        cout << "\n=== Release a Parcel from Hold ===\n";
+    else
+        cout << "\n=== Change Parcel Status ===\n";
 
     if (registry.isEmpty()) {
         cout << "No parcels registered yet.\n";
@@ -838,8 +908,8 @@ void IntakeModule::changeStatusInteractive(int forcedTarget) {
     if (forcedTarget >= 0) {
         target = static_cast<ParcelStatus>(forcedTarget);
         if (target == PENDING && p->status != ON_HOLD) {
-            cout << "Parcel " << id << " is not on hold (current status: "
-                 << statusToString(p->status) << ").\n";
+            cout << "Parcel " << id
+                 << " is not on hold (current status: " << statusToString(p->status) << ").\n";
             return;
         }
         if (!checkTransition(*p, target, problem)) {
@@ -847,7 +917,7 @@ void IntakeModule::changeStatusInteractive(int forcedTarget) {
             return;
         }
     } else {
-        // Offer only the statuses the rules allow from here.
+
         ParcelStatus options[PARCEL_STATUS_COUNT];
         int count = 0;
         for (int s = 0; s < PARCEL_STATUS_COUNT; s++)
@@ -867,20 +937,24 @@ void IntakeModule::changeStatusInteractive(int forcedTarget) {
         string line;
         int choice = 0;
         while (true) {
-            if (!readLine("Choose (1-" + to_string(count) + ", 0 to cancel): ", line) || line == "0") {
+            if (!readLine("Choose (1-" + to_string(count) + ", 0 to cancel): ", line) ||
+                line == "0") {
                 cout << "Cancelled. Nothing was changed.\n";
                 return;
             }
-            if (parseChoice(line, choice) && choice >= 1 && choice <= count) break;
+            if (parseChoice(line, choice) && choice >= 1 && choice <= count)
+                break;
             cout << "  Please enter a number from 1 to " << count << ".\n";
         }
         target = options[choice - 1];
     }
 
-    // A finished status can't be undone, so ask first.
     if (isTerminalStatus(target)) {
         bool yes = false;
-        if (!askYesNo("Mark " + id + " as " + statusToString(target) + "? This cannot be undone (y/n): ", yes) || !yes) {
+        if (!askYesNo("Mark " + id + " as " + statusToString(target) +
+                          "? This cannot be undone (y/n): ",
+                      yes) ||
+            !yes) {
             cout << "Cancelled. Nothing was changed.\n";
             return;
         }
@@ -895,6 +969,7 @@ void IntakeModule::changeStatusInteractive(int forcedTarget) {
     }
 }
 
+// Ask which finished parcel to remove.
 void IntakeModule::removeInteractive() {
     cout << "\n=== Remove a Finished Parcel Record ===\n";
     if (registry.isEmpty()) {
@@ -915,7 +990,8 @@ void IntakeModule::removeInteractive() {
     }
 
     bool yes = false;
-    if (!askYesNo("Remove " + id + " from the records? This cannot be undone (y/n): ", yes) || !yes) {
+    if (!askYesNo("Remove " + id + " from the records? This cannot be undone (y/n): ", yes) ||
+        !yes) {
         cout << "Cancelled. Nothing was removed.\n";
         return;
     }
@@ -925,27 +1001,31 @@ void IntakeModule::removeInteractive() {
     cout << message << "\n";
 }
 
+// Ask which parcel status to display.
 void IntakeModule::statusViewInteractive() {
     cout << "\n=== Parcels by Status ===\n";
     for (int s = 0; s < PARCEL_STATUS_COUNT; s++) {
         ParcelStatus status = static_cast<ParcelStatus>(s);
-        cout << right << setw(3) << (s + 1) << ". "
-             << left  << setw(22) << statusToString(status) << statusCount(status) << "\n";
+        cout << right << setw(3) << (s + 1) << ". " << left << setw(22) << statusToString(status)
+             << statusCount(status) << "\n";
     }
 
     string line;
     int choice = 0;
     while (true) {
-        if (!readLine("Show which status? (1-" + to_string(PARCEL_STATUS_COUNT) + ", 0 to go back): ", line)
-            || line == "0")
+        if (!readLine("Show which status? (1-" + to_string(PARCEL_STATUS_COUNT) +
+                          ", 0 to go back): ",
+                      line) ||
+            line == "0")
             return;
-        if (parseChoice(line, choice) && choice >= 1 && choice <= PARCEL_STATUS_COUNT) break;
+        if (parseChoice(line, choice) && choice >= 1 && choice <= PARCEL_STATUS_COUNT)
+            break;
         cout << "  Please enter a number from 1 to " << PARCEL_STATUS_COUNT << ".\n";
     }
     displayByStatus(static_cast<ParcelStatus>(choice - 1));
 }
 
-// Shows what the newest change is, asks for confirmation, then undoes it.
+// Confirm and undo the latest change.
 void IntakeModule::undoInteractive() {
     cout << "\n=== Undo Last Change ===\n";
 
@@ -971,10 +1051,7 @@ void IntakeModule::undoInteractive() {
     cout << message << "\n";
 }
 
-// ================================================================
-// Processing screen
-// ================================================================
-
+// Process a parcel and display the result.
 void IntakeModule::processNextInteractive() {
     cout << "\n=== Process Next Parcel ===\n";
 
@@ -994,12 +1071,7 @@ void IntakeModule::processNextInteractive() {
     cout << pending.size() << " parcel(s) still pending.\n";
 }
 
-// ================================================================
-// Menu
-// ================================================================
-
-// Shows a small sub-menu and returns the number chosen: 1..count for an item, 0 for Back.
-// Returns -1 if the input ended. A wrong choice is explained and asked again.
+// Read a submenu choice.
 static int chooseFromSubmenu(const string& title, const char* const items[], int count) {
     cout << "\n--- " << title << " ---\n";
     for (int i = 0; i < count; i++)
@@ -1009,20 +1081,18 @@ static int chooseFromSubmenu(const string& title, const char* const items[], int
     string line;
     int choice = 0;
     while (true) {
-        if (!readLine("Enter choice: ", line)) return -1;
-        if (parseChoice(line, choice) && choice >= 0 && choice <= count) return choice;
+        if (!readLine("Enter choice: ", line))
+            return -1;
+        if (parseChoice(line, choice) && choice >= 0 && choice <= count)
+            return choice;
         cout << "Invalid choice. Please enter a number from the menu.\n";
     }
 }
 
-// Requirement 2: Maintain and Locate Parcel Records
+// Show parcel viewing and search options.
 void IntakeModule::maintainMenu() {
-    static const char* const items[] = {
-        "Display pending parcels",
-        "View all parcels",
-        "Search parcel by ID",
-        "View parcels by status"
-    };
+    static const char* const items[] = {"Display pending parcels", "View all parcels",
+                                        "Search parcel by ID", "View parcels by status"};
     switch (chooseFromSubmenu("Maintain and Locate Parcel Records", items, 4)) {
         case 1:
             displayPending();
@@ -1032,7 +1102,8 @@ void IntakeModule::maintainMenu() {
             break;
         case 3: {
             string id;
-            if (!readLine("Enter Parcel ID to search: ", id)) return;
+            if (!readLine("Enter Parcel ID to search: ", id))
+                return;
             showParcel(id);
             break;
         }
@@ -1044,12 +1115,9 @@ void IntakeModule::maintainMenu() {
     }
 }
 
-// Requirement 3: Sort and Process Incoming Parcels
+// Show processing options.
 void IntakeModule::processMenu() {
-    static const char* const items[] = {
-        "Process next pending parcel",
-        "View route queues"
-    };
+    static const char* const items[] = {"Process next pending parcel", "View route queues"};
     switch (chooseFromSubmenu("Sort and Process Incoming Parcels", items, 2)) {
         case 1:
             processNextInteractive();
@@ -1062,15 +1130,11 @@ void IntakeModule::processMenu() {
     }
 }
 
-// Requirement 4: Update or Remove Parcel Records
+// Show parcel update and removal options.
 void IntakeModule::updateMenu() {
-    static const char* const items[] = {
-        "Update parcel details",
-        "Change parcel status",
-        "Cancel a parcel",
-        "Remove a finished parcel record",
-        "Undo last change (registration or details update)"
-    };
+    static const char* const items[] = {"Update parcel details", "Change parcel status",
+                                        "Cancel a parcel", "Remove a finished parcel record",
+                                        "Undo last change (registration or details update)"};
     switch (chooseFromSubmenu("Update or Remove Parcel Records", items, 5)) {
         case 1:
             updateDetailsInteractive();
@@ -1092,13 +1156,11 @@ void IntakeModule::updateMenu() {
     }
 }
 
-// Requirement 5: Handle Exceptional Parcel Conditions
+// Show missing-parcel and hold options.
 void IntakeModule::exceptionMenu() {
-    static const char* const items[] = {
-        "Report a parcel missing",
-        "Place a parcel on hold for investigation",
-        "Release a parcel from hold"
-    };
+    static const char* const items[] = {"Report a parcel missing",
+                                        "Place a parcel on hold for investigation",
+                                        "Release a parcel from hold"};
     switch (chooseFromSubmenu("Handle Exceptional Parcel Conditions", items, 3)) {
         case 1:
             changeStatusInteractive(MISSING);
@@ -1107,14 +1169,14 @@ void IntakeModule::exceptionMenu() {
             changeStatusInteractive(ON_HOLD);
             break;
         case 3:
-            changeStatusInteractive(PENDING);       // releasing a held parcel puts it back in the queue
+            changeStatusInteractive(PENDING);
             break;
         default:
             break;
     }
 }
 
-// The five items follow the five requirements of Task 1 in the assignment brief.
+// Run this module's menu.
 void IntakeModule::runMenu() {
     string line;
 
@@ -1127,7 +1189,7 @@ void IntakeModule::runMenu() {
              << "5. Handle exceptional parcel conditions\n"
              << "0. Back to main menu\n";
 
-        if (!readLine("Enter choice: ", line)) {      // input ended
+        if (!readLine("Enter choice: ", line)) {
             cout << "\n";
             return;
         }

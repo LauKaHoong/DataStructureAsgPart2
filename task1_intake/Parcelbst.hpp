@@ -1,59 +1,40 @@
-// ParcelBST.hpp
-// Part 4 - Binary search tree registry for Task 1 (Parcel Intake, Sorting and Processing Module)
-//
-// This is the MASTER store of every parcel. It is keyed by Parcel ID:
-//   - IDs that come BEFORE a node's ID (alphabetically) go in its left subtree,
-//   - IDs that come AFTER go in its right subtree.
-// Reading the tree "left, node, right" (in-order) therefore gives the parcels
-// sorted by Parcel ID.
-//
-// Cost (n = number of parcels):
-//   insert / search / update / remove: O(h), where h is the height of the tree.
-//   A well-mixed tree has h around log2(n); IDs inserted already in order give a
-//   tree that is a straight line, h = n (the worst case). Courier tracking
-//   numbers arrive in mixed order, which is why they make a good key.
-//
-// Other parts of the system get at parcels with search(), which returns a pointer
-// to the stored record. remove() relinks nodes instead of copying records, so a
-// pointer to a DIFFERENT parcel stays valid after a remove. A pointer to the parcel
-// that was removed is, of course, no longer valid.
-
 #ifndef PARCEL_BST_HPP
 #define PARCEL_BST_HPP
 
 #include <algorithm>
-
-using namespace std;
 #include <iostream>
 #include <string>
 #include "Parcel.hpp"
+
+using namespace std;
 
 class ParcelBST {
 private:
     struct Node {
         Parcel parcel;
-        Node*  left;
-        Node*  right;
+        Node* left;
+        Node* right;
+
+        // Create a node.
         explicit Node(const Parcel& p) : parcel(p), left(nullptr), right(nullptr) {}
     };
 
     Node* root;
-    int   count;
+    int count;
 
-    // ---------- private helpers (recursive) ----------
-
-    // Delete a node and everything under it (children first, then the node).
+    // Delete a tree and its child nodes.
     static void destroy(Node* node) {
-        if (node == nullptr) return;
+        if (node == nullptr)
+            return;
         destroy(node->left);
         destroy(node->right);
         delete node;
     }
 
-    // Remove the node with this ID from the subtree under 'node'.
-    // Returns the new top of that subtree. Sets 'removed' to true if it was found.
+    // Remove a tree node without moving other parcel records.
     static Node* removeFrom(Node* node, const string& id, bool& removed) {
-        if (node == nullptr) return nullptr;                 // not found
+        if (node == nullptr)
+            return nullptr;
 
         if (id < node->parcel.parcelId) {
             node->left = removeFrom(node->left, id, removed);
@@ -64,36 +45,31 @@ private:
             return node;
         }
 
-        // Found it.
         removed = true;
 
-        // Case 1 and 2: no left child -> the right child (or nothing) takes its place.
         if (node->left == nullptr) {
             Node* replacement = node->right;
             delete node;
             return replacement;
         }
-        // No right child -> the left child takes its place.
+
         if (node->right == nullptr) {
             Node* replacement = node->left;
             delete node;
             return replacement;
         }
 
-        // Case 3: two children.
-        // The successor is the smallest ID in the right subtree. It is the next ID
-        // in sorted order, so it can take this node's place and the tree stays valid.
         Node* successorParent = node;
-        Node* successor       = node->right;
+        Node* successor = node->right;
         while (successor->left != nullptr) {
             successorParent = successor;
-            successor       = successor->left;
+            successor = successor->left;
         }
 
         if (successorParent != node) {
-            // Successor is deeper: lift it out, giving its right child to its old parent.
+
             successorParent->left = successor->right;
-            successor->right      = node->right;
+            successor->right = node->right;
         }
         successor->left = node->left;
 
@@ -101,118 +77,149 @@ private:
         return successor;
     }
 
-    // Left, node, right: IDs come out in sorted order.
+    // Visit parcels in ID order.
     template <typename Func>
     static void inOrder(const Node* node, Func& visit) {
-        if (node == nullptr) return;
+        if (node == nullptr)
+            return;
         inOrder(node->left, visit);
         visit(node->parcel);
         inOrder(node->right, visit);
     }
 
+    // Find the height of a subtree.
     static int heightOf(const Node* node) {
-        if (node == nullptr) return 0;
+        if (node == nullptr)
+            return 0;
         return 1 + max(heightOf(node->left), heightOf(node->right));
     }
 
-    // Prints the tree turned on its side: right subtree on top, root on the left.
+    // Print the tree sideways.
     static void printSideways(const Node* node, int depth) {
-        if (node == nullptr) return;
+        if (node == nullptr)
+            return;
         printSideways(node->right, depth + 1);
         cout << string(depth * 6, ' ') << node->parcel.parcelId << "\n";
         printSideways(node->left, depth + 1);
     }
 
 public:
+    // Exchange stored data with another collection.
     void swap(ParcelBST& other) {
         std::swap(root, other.root);
         std::swap(count, other.count);
     }
+
+    // Start with an empty parcel tree.
     ParcelBST() : root(nullptr), count(0) {}
 
-    ~ParcelBST() { clear(); }
+    // Release the stored nodes.
+    ~ParcelBST() {
+        clear();
+    }
 
-    // The tree owns its nodes, so copying is switched off (same reason as ParcelQueue).
     ParcelBST(const ParcelBST&) = delete;
     ParcelBST& operator=(const ParcelBST&) = delete;
 
-    bool isEmpty() const { return root == nullptr; }
-    int  size()    const { return count; }
+    // Check whether the collection is empty.
+    bool isEmpty() const {
+        return root == nullptr;
+    }
 
-    // Height = number of levels (an empty tree is 0, a single node is 1).
-    int height() const { return heightOf(root); }
+    // Get the number of stored items.
+    int size() const {
+        return count;
+    }
 
-    // Add a parcel. Returns false (and changes nothing) if that Parcel ID already exists.
+    // Get the tree height.
+    int height() const {
+        return heightOf(root);
+    }
+
+    // Insert an item in its correct position.
     bool insert(const Parcel& p) {
-        Node* parent  = nullptr;
+        Node* parent = nullptr;
         Node* current = root;
 
         while (current != nullptr) {
             parent = current;
-            if (p.parcelId < current->parcel.parcelId)       current = current->left;
-            else if (p.parcelId > current->parcel.parcelId)  current = current->right;
-            else                                             return false;   // duplicate
+            if (p.parcelId < current->parcel.parcelId)
+                current = current->left;
+            else if (p.parcelId > current->parcel.parcelId)
+                current = current->right;
+            else
+                return false;
         }
 
         Node* node = new Node(p);
-        if (parent == nullptr)                            root = node;
-        else if (p.parcelId < parent->parcel.parcelId)    parent->left = node;
-        else                                              parent->right = node;
+        if (parent == nullptr)
+            root = node;
+        else if (p.parcelId < parent->parcel.parcelId)
+            parent->left = node;
+        else
+            parent->right = node;
         count++;
         return true;
     }
 
-    // Find a parcel by ID. Returns a pointer to the stored record, or nullptr.
+    // Find a parcel in the tree.
     Parcel* search(const string& id) {
         Node* current = root;
         while (current != nullptr) {
-            if (id < current->parcel.parcelId)       current = current->left;
-            else if (id > current->parcel.parcelId)  current = current->right;
-            else                                     return &current->parcel;
+            if (id < current->parcel.parcelId)
+                current = current->left;
+            else if (id > current->parcel.parcelId)
+                current = current->right;
+            else
+                return &current->parcel;
         }
         return nullptr;
     }
 
+    // Find a parcel in the tree.
     const Parcel* search(const string& id) const {
         const Node* current = root;
         while (current != nullptr) {
-            if (id < current->parcel.parcelId)       current = current->left;
-            else if (id > current->parcel.parcelId)  current = current->right;
-            else                                     return &current->parcel;
+            if (id < current->parcel.parcelId)
+                current = current->left;
+            else if (id > current->parcel.parcelId)
+                current = current->right;
+            else
+                return &current->parcel;
         }
         return nullptr;
     }
 
+    // Check whether an ID is stored.
     bool contains(const string& id) const {
         return search(id) != nullptr;
     }
 
-    // Replace the stored record that has the same Parcel ID with this one.
-    // The ID is the tree's key, so it can't be changed this way.
-    // Returns false if no parcel has that ID.
+    // Update a parcel stored in the tree.
     bool update(const Parcel& p) {
         Parcel* stored = search(p.parcelId);
-        if (stored == nullptr) return false;
+        if (stored == nullptr)
+            return false;
         *stored = p;
         return true;
     }
 
-    // Remove a parcel by ID. Returns false if it isn't there.
+    // Remove an item from the collection.
     bool remove(const string& id) {
         bool removed = false;
         root = removeFrom(root, id, removed);
-        if (removed) count--;
+        if (removed)
+            count--;
         return removed;
     }
 
-    // Visit every parcel in sorted Parcel ID order WITHOUT changing the tree.
-    // Example:  tree.forEach([](const Parcel& p) { printParcel(p); });
+    // Visit each stored item.
     template <typename Func>
     void forEach(Func visit) const {
         inOrder(root, visit);
     }
 
-    // Draw the tree sideways (for checking and for report screenshots).
+    // Display the parcel tree.
     void displayStructure() const {
         if (root == nullptr) {
             cout << "(empty tree)\n";
@@ -221,11 +228,12 @@ public:
         printSideways(root, 0);
     }
 
+    // Remove all stored nodes.
     void clear() {
         destroy(root);
-        root  = nullptr;
+        root = nullptr;
         count = 0;
     }
 };
 
-#endif 
+#endif

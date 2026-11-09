@@ -2,8 +2,6 @@
 #define DATABASE_HELPER_HPP
 
 #include <fstream>
-
-using namespace std;
 #include <string>
 #include <cstdio>
 #ifdef _WIN32
@@ -15,15 +13,20 @@ using namespace std;
 #undef ERROR
 #endif
 
-// Reads one pipe-separated row at a time; modules own and validate their records.
+using namespace std;
+
 class DatabaseReader {
 public:
     enum Result { ROW, END, ERROR };
 
-    void close() { file.close(); ready = false; }
+    // Close the database reader.
+    void close() {
+        file.close();
+        ready = false;
+    }
 
-    bool open(const string& path, const string& expectedHeader,
-              string& error) {
+    // Open a database file and check its header.
+    bool open(const string& path, const string& expectedHeader, string& error) {
         file.close();
         file.clear();
         ready = false;
@@ -47,15 +50,18 @@ public:
         }
         columnCount = 1;
         for (char ch : header)
-            if (ch == '|') ++columnCount;
+            if (ch == '|')
+                ++columnCount;
         ready = true;
         return true;
     }
 
+    // Read and validate one database row.
     template <size_t N>
     Result readRow(string (&fields)[N], string& error) {
         error.clear();
-        for (size_t i = 0; i < N; ++i) fields[i].clear();
+        for (size_t i = 0; i < N; ++i)
+            fields[i].clear();
         if (!ready) {
             error = "Open a valid database file before reading.";
             return ERROR;
@@ -66,7 +72,8 @@ public:
         }
         string line;
         if (!getline(file, line)) {
-            if (file.eof() && !file.bad()) return END;
+            if (file.eof() && !file.bad())
+                return END;
             ready = false;
             error = "Database read failed after line " + to_string(lineNumber) + ".";
             return ERROR;
@@ -75,7 +82,8 @@ public:
         stripCR(line);
         size_t count = 1;
         for (char ch : line)
-            if (ch == '|') ++count;
+            if (ch == '|')
+                ++count;
         if (count != N || line.find('\r') != string::npos) {
             ready = false;
             error = "Invalid database row at line " + to_string(lineNumber) + ".";
@@ -85,7 +93,8 @@ public:
         for (size_t i = 0; i < N; ++i) {
             const size_t end = line.find('|', start);
             fields[i] = line.substr(start, end == string::npos ? end : end - start);
-            if (end != string::npos) start = end + 1;
+            if (end != string::npos)
+                start = end + 1;
         }
         return ROW;
     }
@@ -96,40 +105,44 @@ private:
     size_t columnCount = 0;
     unsigned long lineNumber = 0;
 
+    // Remove a Windows line ending.
     static void stripCR(string& line) {
-        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
     }
 };
 
 class DatabaseHelper {
 public:
+    // Replace a saved file with its prepared version.
     static bool replaceFile(const string& temporary, const string& path) {
 #ifdef _WIN32
         return MoveFileExA(temporary.c_str(), path.c_str(),
-                          MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+                           MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
 #else
         return rename(temporary.c_str(), path.c_str()) == 0;
 #endif
     }
-    // The first column is the immutable record ID in all four tables.
+
+    // Update a database row by ID.
     template <size_t N>
-    static bool editRow(const string& path, const string& header,
-                        const string& id, const string (&fields)[N],
-                        string& error) {
+    static bool editRow(const string& path, const string& header, const string& id,
+                        const string (&fields)[N], string& error) {
         return rewrite<N>(path, header, id, fields, error);
     }
 
+    // Remove a database row by ID.
     template <size_t N>
-    static bool deleteRow(const string& path, const string& header,
-                          const string& id, string& error) {
+    static bool deleteRow(const string& path, const string& header, const string& id,
+                          string& error) {
         return rewrite<N>(path, header, id, nullptr, error);
     }
 
 private:
+    // Write a changed table before replacing the original.
     template <size_t N>
-    static bool rewrite(const string& path, const string& header,
-                        const string& id, const string* replacement,
-                        string& error) {
+    static bool rewrite(const string& path, const string& header, const string& id,
+                        const string* replacement, string& error) {
         error.clear();
         if (id.empty() || id.find_first_of("|\r\n") != string::npos) {
             error = "Invalid record ID.";
@@ -148,7 +161,8 @@ private:
             }
         }
         DatabaseReader reader;
-        if (!reader.open(path, header, error)) return false;
+        if (!reader.open(path, header, error))
+            return false;
         // shortcut: single running application only; add file locking for concurrent writers.
         const string temporary = path + ".tmp";
         {
@@ -171,11 +185,13 @@ private:
             const string* row = fields;
             if (fields[0] == id) {
                 ++matches;
-                if (!replacement) continue;
+                if (!replacement)
+                    continue;
                 row = replacement;
             }
             for (size_t i = 0; i < N; ++i) {
-                if (i) output << '|';
+                if (i)
+                    output << '|';
                 output << row[i];
             }
             output << '\n';
@@ -184,9 +200,11 @@ private:
         output.close();
         if (result == DatabaseReader::ERROR || !output || matches != 1) {
             if (result != DatabaseReader::ERROR) {
-                if (!output) error = "Failed to write database changes.";
-                else error = matches == 0 ? "Record ID not found: " + id
-                                         : "Duplicate record ID: " + id;
+                if (!output)
+                    error = "Failed to write database changes.";
+                else
+                    error =
+                        matches == 0 ? "Record ID not found: " + id : "Duplicate record ID: " + id;
             }
             if (remove(temporary.c_str()) != 0)
                 error += " Could not remove temporary file: " + temporary;
@@ -194,7 +212,8 @@ private:
         }
         const bool replaced = replaceFile(temporary, path);
         if (!replaced) {
-            error = "Could not replace database; original preserved. Changes remain in " + temporary;
+            error =
+                "Could not replace database; original preserved. Changes remain in " + temporary;
             return false;
         }
         return true;

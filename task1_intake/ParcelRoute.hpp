@@ -14,14 +14,21 @@ enum ParcelRoute {
     PARCEL_ROUTE_COUNT
 };
 
+// Get the display name for a route.
 inline string routeToString(ParcelRoute r) {
     switch (r) {
-        case ROUTE_COLLECTION:       return "Collection";
-        case ROUTE_DELIVERY:         return "Delivery";
-        case ROUTE_SPECIAL_HANDLING: return "Special Handling";
-        case ROUTE_RETURN:           return "Return to Sender";
-        case ROUTE_HOLD:             return "Hold";
-        default:                     return "Unknown";
+        case ROUTE_COLLECTION:
+            return "Collection";
+        case ROUTE_DELIVERY:
+            return "Delivery";
+        case ROUTE_SPECIAL_HANDLING:
+            return "Special Handling";
+        case ROUTE_RETURN:
+            return "Return to Sender";
+        case ROUTE_HOLD:
+            return "Hold";
+        default:
+            return "Unknown";
     }
 }
 
