@@ -134,6 +134,13 @@ IntakeModule::RegisterResult IntakeModule::registerParcel(const Parcel& input, s
     // 4. Join the back of the pending queue
     pending.enqueue(p.parcelId);
     saveDatabase();
+
+    // 5. Remember it on the undo stack, so this registration can be undone
+    UndoRecord undo;
+    undo.action = UNDO_REGISTERED;
+    undo.parcel = p;
+    undoStack.push(undo);
+
     message = "Parcel " + p.parcelId + " registered and added to the pending queue (position "
               + to_string(pending.size()) + ").";
     return REGISTER_OK;
@@ -270,6 +277,12 @@ bool IntakeModule::updateParcelDetails(const Parcel& updated, string& message) {
 
     if (!validateParcel(candidate, message)) return false;      // the stored record stays as it was
 
+    // Remember the details as they are before this edit, so it can be undone.
+    UndoRecord undo;
+    undo.action = UNDO_DETAILS_UPDATED;
+    undo.parcel = *stored;
+    undoStack.push(undo);
+
     *stored = candidate;
     saveDatabase();
     message = "Details of " + candidate.parcelId + " updated.";
@@ -305,6 +318,60 @@ bool IntakeModule::removeParcel(const string& parcelId, string& message) {
     registry.remove(parcelId);
     saveDatabase();
     message = "Parcel " + parcelId + " removed from the records.";
+    return true;
+}
+
+// Undo the most recent registration or details update. The undo stack is last in,
+// first out, so the newest change is always the first one undone.
+bool IntakeModule::undoLastChange(string& message) {
+    UndoRecord record;
+    if (!undoStack.pop(record)) {
+        message = "Nothing to undo. No registration or update has been made in this session.";
+        return false;
+    }
+    const string id = record.parcel.parcelId;
+    Parcel* current = registry.search(id);
+
+    // The record is taken off the stack either way, so one change that can no longer be
+    // undone never blocks the older changes below it.
+    if (current == nullptr) {
+        message = "Cannot undo: parcel " + id + " no longer exists. Nothing was changed.";
+        return false;
+    }
+    if ((activeService && activeService(id)) || (referencedByService && referencedByService(id))) {
+        message = "Cannot undo: parcel " + id + " now has a service request. Nothing was changed.";
+        return false;
+    }
+
+    if (record.action == UNDO_REGISTERED) {
+        // Only a parcel that is still waiting in the pending queue can be un-registered.
+        if (current->status != PENDING) {
+            message = "Cannot undo the registration of " + id + ": it is now "
+                      + statusToString(current->status) + ". Nothing was changed.";
+            return false;
+        }
+        pending.removeId(id);
+        registry.remove(id);
+        saveDatabase();
+        message = "Registration of " + id + " undone. The parcel was removed.";
+        return true;
+    }
+
+    // UNDO_DETAILS_UPDATED: put the old details back, keeping the current status.
+    string problem;
+    if (!checkEditable(*current, problem)) {
+        message = "Cannot undo the update of " + id + ": " + problem + " Nothing was changed.";
+        return false;
+    }
+    Parcel restored = record.parcel;
+    restored.status = current->status;
+    if (!validateParcel(restored, problem)) {
+        message = "Cannot undo the update of " + id + ": " + problem + " Nothing was changed.";
+        return false;
+    }
+    *current = restored;
+    saveDatabase();
+    message = "Update of " + id + " undone. The previous details were restored.";
     return true;
 }
 
@@ -878,6 +945,32 @@ void IntakeModule::statusViewInteractive() {
     displayByStatus(static_cast<ParcelStatus>(choice - 1));
 }
 
+// Shows what the newest change is, asks for confirmation, then undoes it.
+void IntakeModule::undoInteractive() {
+    cout << "\n=== Undo Last Change ===\n";
+
+    UndoRecord top;
+    if (!undoStack.peek(top)) {
+        cout << "Nothing to undo. No registration or update has been made in this session.\n";
+        return;
+    }
+
+    cout << "The most recent change was: "
+         << (top.action == UNDO_REGISTERED ? "registration of " : "update of details of ")
+         << top.parcel.parcelId << "\n"
+         << undoStack.size() << " change(s) can be undone, newest first.\n";
+
+    bool yes = false;
+    if (!askYesNo("Undo it? (y/n): ", yes) || !yes) {
+        cout << "Cancelled. Nothing was changed.\n";
+        return;
+    }
+
+    string message;
+    undoLastChange(message);
+    cout << message << "\n";
+}
+
 // ================================================================
 // Processing screen
 // ================================================================
@@ -975,9 +1068,10 @@ void IntakeModule::updateMenu() {
         "Update parcel details",
         "Change parcel status",
         "Cancel a parcel",
-        "Remove a finished parcel record"
+        "Remove a finished parcel record",
+        "Undo last change (registration or details update)"
     };
-    switch (chooseFromSubmenu("Update or Remove Parcel Records", items, 4)) {
+    switch (chooseFromSubmenu("Update or Remove Parcel Records", items, 5)) {
         case 1:
             updateDetailsInteractive();
             break;
@@ -989,6 +1083,9 @@ void IntakeModule::updateMenu() {
             break;
         case 4:
             removeInteractive();
+            break;
+        case 5:
+            undoInteractive();
             break;
         default:
             break;

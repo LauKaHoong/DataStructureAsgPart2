@@ -9,6 +9,7 @@ using namespace std;
 #include "Parcelbst.hpp"
 #include "Parcelqueue.hpp"
 #include "ParcelRoute.hpp"
+#include "ActionStack.hpp"
 
 struct ProcessOutcome {
     bool         processed   = false;      
@@ -50,6 +51,11 @@ public:
 
     bool removeParcel(const string& parcelId, string& message);
 
+    // Undo the most recent registration or details update (last in, first out).
+    // Returns false, with the reason in 'message', if nothing can be undone.
+    bool undoLastChange(string& message);
+    int  undoCount() const { return undoStack.size(); }
+
     int statusCount(ParcelStatus status) const;       
 
     ProcessOutcome processNext(const string& now);
@@ -81,6 +87,7 @@ private:
     ParcelBST   registry;
     ParcelQueue pending;
     ParcelQueue lanes[PARCEL_ROUTE_COUNT];
+    ActionStack undoStack;      // recent registrations and detail updates, newest on top
 
     bool checkTransition(const Parcel& p, ParcelStatus to, string& message) const;
     bool checkEditable(const Parcel& p, string& message) const;
@@ -96,6 +103,7 @@ private:
     void changeStatusInteractive(int forcedTarget);
     void removeInteractive();
     void statusViewInteractive();
+    void undoInteractive();
 
     void maintainMenu();       
     void processMenu();        
@@ -103,4 +111,4 @@ private:
     void exceptionMenu();      
 };
 
-#endif 
+#endif
